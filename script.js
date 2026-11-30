@@ -1,66 +1,98 @@
-// Global variables
-let selectedFiles = [];
-let mergedData = null;
-let sessionId = null;
-let processingStats = null;
-let sheetInfo = {};
-let userData = {
-    totalSheetsMerged: 0,
-    todaySheetsMerged: 0,
-    lastResetDate: new Date().toDateString()
-};
+// ==========================================================================
+// Excel Sheet Consolidator - front end
+// ==========================================================================
 
-// Processing time tracking
+// Global state
+let selectedFiles = [];
+let mergeResult = null;      // full JSON response of the last merge
+let sessionId = null;
+let columnMap = {};          // { "Emp Name": "Employee Name" } chosen by the user
+let userData = { totalSheetsMerged: 0, todaySheetsMerged: 0 };
+
 let mergeStartTime = null;
 let mergeEndTime = null;
 let actualFileSizeKB = null;
 
+const SUPPORTED_EXTENSIONS = ['xlsx', 'xlsm', 'xltx', 'xltm', 'xlsb', 'xls', 'xml', 'ods', 'csv', 'tsv', 'txt'];
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+
 // DOM elements
-const uploadArea = document.getElementById('uploadArea');
-const browseButton = document.getElementById('browseButton');
-const fileInput = document.getElementById('fileInput');
-const fileCountEl = document.getElementById('fileCount');
-const summaryFileCount = document.getElementById('summaryFileCount');
-const summarySheetCount = document.getElementById('summarySheetCount');
-const summaryRowCount = document.getElementById('summaryRowCount');
-const summaryColumnCount = document.getElementById('summaryColumnCount');
-const mergeBtn = document.getElementById('mergeBtn');
-const resetBtn = document.getElementById('resetBtn');
-const downloadBtn = document.getElementById('downloadBtn');
-const progressBar = document.getElementById('progressBar');
-const progressFill = document.getElementById('progressFill');
-const sheetSelect = document.getElementById('sheetSelect');
-const previewTable = document.getElementById('previewTable');
-const tableHeader = document.getElementById('tableHeader');
-const previewBody = document.getElementById('previewBody');
-const previewInfo = document.getElementById('previewInfo');
-const previewCount = document.getElementById('previewCount');
-const reportModal = document.getElementById('reportModal');
-const closeModal = document.getElementById('closeModal');
-const closeModalBtn = document.getElementById('closeModalBtn');
-const confirmDownload = document.getElementById('confirmDownload');
-const modalFileCount = document.getElementById('modalFileCount');
-const modalSheetCount = document.getElementById('modalSheetCount');
-const modalRowCount = document.getElementById('modalRowCount');
-const modalColumnCount = document.getElementById('modalColumnCount');
-const modalTime = document.getElementById('modalTime');
-const modalFileSize = document.getElementById('modalFileSize');
-const totalSheetsCounter = document.getElementById('totalSheetsCounter');
-const todaySheetsCounter = document.getElementById('todaySheetsCounter');
-const currentDate = document.getElementById('currentDate');
+const $ = (id) => document.getElementById(id);
+const uploadArea = $('uploadArea');
+const browseButton = $('browseButton');
+const fileInput = $('fileInput');
+const fileCountEl = $('fileCount');
+const summaryFileCount = $('summaryFileCount');
+const summarySheetCount = $('summarySheetCount');
+const summaryRowCount = $('summaryRowCount');
+const summaryColumnCount = $('summaryColumnCount');
+const mergeBtn = $('mergeBtn');
+const resetBtn = $('resetBtn');
+const downloadBtn = $('downloadBtn');
+const progressBar = $('progressBar');
+const progressFill = $('progressFill');
+const sheetSelect = $('sheetSelect');
+const tableHeader = $('tableHeader');
+const previewBody = $('previewBody');
+const previewInfo = $('previewInfo');
+const previewCount = $('previewCount');
+const reportModal = $('reportModal');
+const closeModal = $('closeModal');
+const closeModalBtn = $('closeModalBtn');
+const confirmDownload = $('confirmDownload');
+const optSourceColumns = $('optSourceColumns');
+const optExcludeTotals = $('optExcludeTotals');
+const verificationSection = $('verificationSection');
+const totalSheetsCounter = $('totalSheetsCounter');
+const todaySheetsCounter = $('todaySheetsCounter');
+const currentDate = $('currentDate');
 
-// ✅ Use your new custom domain
-const API_BASE_URL = 'https://excel-sheet-consolidator.relievv.in';
+// API: same origin when the page is served by the Flask app locally,
+// otherwise the production API.
+const API_BASE_URL = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ? ''
+    : 'https://excel-sheet-consolidator.relievv.in';
 
-// Initialize
+// --------------------------------------------------------------------------
+// Helpers
+// --------------------------------------------------------------------------
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function fmtInt(n) {
+    return Number(n || 0).toLocaleString('en-IN');
+}
+
+function fmtNumber(n) {
+    if (typeof n !== 'number' || !isFinite(n)) return escapeHtml(n);
+    return n.toLocaleString('en-IN', { maximumFractionDigits: 10 });
+}
+
+function fileExtension(name) {
+    const idx = name.lastIndexOf('.');
+    return idx >= 0 ? name.slice(idx + 1).toLowerCase() : '';
+}
+
+function formatSize(kb) {
+    return kb >= 1024 ? (kb / 1024).toFixed(2) + ' MB' : kb.toFixed(0) + ' KB';
+}
+
+// --------------------------------------------------------------------------
+// Init
+// --------------------------------------------------------------------------
 function init() {
     loadUserData();
-    resetTool();
+    resetTool(true);
     setupEventListeners();
     updateCurrentDate();
 }
 
-// Load user data from backend API (cross‑device)
 async function loadUserData() {
     try {
         const res = await fetch(API_BASE_URL + '/stats');
@@ -68,190 +100,154 @@ async function loadUserData() {
         userData.totalSheetsMerged = data.totalSheetsMerged || 0;
         userData.todaySheetsMerged = data.todaySheetsMerged || 0;
         updateStatisticsCounters();
-    } catch(e) {
-        console.log("Stats fetch failed", e);
+    } catch (e) {
+        console.log('Stats fetch failed', e);
     }
 }
 
-// Update statistics counters
 function updateStatisticsCounters() {
     totalSheetsCounter.textContent = userData.totalSheetsMerged.toLocaleString();
     todaySheetsCounter.textContent = userData.todaySheetsMerged.toLocaleString();
 }
 
-// Update current date display
 function updateCurrentDate() {
-    const now = new Date();
-    const options = { 
-        day: 'numeric', 
-        month: 'long', 
-        year: 'numeric',
-        weekday: 'long'
-    };
-    currentDate.textContent = now.toLocaleDateString('en-IN', options);
+    currentDate.textContent = new Date().toLocaleDateString('en-IN', {
+        day: 'numeric', month: 'long', year: 'numeric', weekday: 'long'
+    });
 }
 
-// Setup event listeners
 function setupEventListeners() {
-    // Browse button click event
-    browseButton.addEventListener('click', function(e) {
+    browseButton.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
         fileInput.click();
     });
-    
-    // Upload area click
-    uploadArea.addEventListener('click', function(e) {
-        if (e.target.closest('#browseButton')) {
-            return;
-        }
+    uploadArea.addEventListener('click', (e) => {
+        if (e.target.closest('#browseButton')) return;
         fileInput.click();
     });
-    
-    // Drag and drop functionality
     uploadArea.addEventListener('dragover', (e) => {
         e.preventDefault();
         uploadArea.classList.add('drag-over');
     });
-    
-    uploadArea.addEventListener('dragleave', () => {
-        uploadArea.classList.remove('drag-over');
-    });
-    
+    uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('drag-over'));
     uploadArea.addEventListener('drop', (e) => {
         e.preventDefault();
         uploadArea.classList.remove('drag-over');
-        
-        if (e.dataTransfer.files.length) {
-            handleFiles(e.dataTransfer.files);
-        }
+        if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
     });
-    
-    // File input change event
     fileInput.addEventListener('change', (e) => {
-        if (e.target.files && e.target.files.length > 0) {
-            handleFiles(e.target.files);
-        }
+        if (e.target.files && e.target.files.length > 0) handleFiles(e.target.files);
     });
-    
-    // Sheet select change event
-    sheetSelect.addEventListener('change', function() {
-        if (this.value === 'all') {
-            updatePreview('all');
-        } else if (this.value === 'source') {
-            updatePreview('source');
-        } else {
-            const sheetKey = this.value;
-            updatePreview('sheet', sheetKey);
-        }
+
+    sheetSelect.addEventListener('change', function () {
+        updatePreview(this.value);
     });
-    
-    // Other event listeners
-    mergeBtn.addEventListener('click', mergeFiles);
-    resetBtn.addEventListener('click', resetTool);
+
+    mergeBtn.addEventListener('click', () => mergeFiles());
+    resetBtn.addEventListener('click', () => resetTool(false));
     downloadBtn.addEventListener('click', showDownloadModal);
     closeModal.addEventListener('click', () => reportModal.style.display = 'none');
     closeModalBtn.addEventListener('click', () => reportModal.style.display = 'none');
     confirmDownload.addEventListener('click', downloadMergedFile);
-    
-    // Info tabs
-    document.querySelectorAll('.info-tab').forEach(tab => {
-        tab.addEventListener('click', function() {
-            const tabId = this.getAttribute('data-tab');
-            switchTab(tabId);
+
+    // Changing an option makes the current result out of date
+    [optSourceColumns, optExcludeTotals].forEach((el) => el.addEventListener('change', () => {
+        if (mergeResult) {
+            markResultStale('Options changed. Click "Merge Files" again to apply them.');
+        }
+    }));
+
+    document.querySelectorAll('.info-tab').forEach((tab) => {
+        tab.addEventListener('click', function () {
+            switchTab(this.getAttribute('data-tab'));
         });
     });
+
+    verificationSection.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-combine-from]');
+        if (btn) {
+            columnMap[btn.getAttribute('data-combine-from')] = btn.getAttribute('data-combine-to');
+            mergeFiles();
+            return;
+        }
+        const undo = e.target.closest('[data-uncombine]');
+        if (undo) {
+            delete columnMap[undo.getAttribute('data-uncombine')];
+            mergeFiles();
+        }
+    });
 }
 
-// Switch info tabs
 function switchTab(tabId) {
-    // Update active tab
-    document.querySelectorAll('.info-tab').forEach(tab => {
-        tab.classList.remove('active');
-    });
+    document.querySelectorAll('.info-tab').forEach((tab) => tab.classList.remove('active'));
     document.querySelector(`.info-tab[data-tab="${tabId}"]`).classList.add('active');
-    
-    // Update tab content
-    document.querySelectorAll('.tab-pane').forEach(pane => {
-        pane.classList.remove('active');
-    });
-    document.getElementById(`${tabId}-tab`).classList.add('active');
+    document.querySelectorAll('.tab-pane').forEach((pane) => pane.classList.remove('active'));
+    $(`${tabId}-tab`).classList.add('active');
 }
 
-// Handle file selection
+// --------------------------------------------------------------------------
+// File selection
+// --------------------------------------------------------------------------
 function handleFiles(files) {
-    selectedFiles = Array.from(files);
+    const all = Array.from(files);
+    const rejected = all.filter((f) => !SUPPORTED_EXTENSIONS.includes(fileExtension(f.name)));
+    selectedFiles = all.filter((f) => SUPPORTED_EXTENSIONS.includes(fileExtension(f.name)));
+    fileInput.value = '';
+
+    if (rejected.length) {
+        showNotification(
+            `Skipped ${rejected.length} unsupported file(s): ${rejected.map((f) => f.name).join(', ')}`,
+            'error'
+        );
+    }
+    const totalBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
+    if (totalBytes > MAX_UPLOAD_BYTES) {
+        showNotification('The selected files add up to more than 100MB. Please merge them in smaller groups.', 'error');
+    }
+
     updateFileCount();
-    
-    // Reset data
-    mergedData = null;
-    sessionId = null;
-    processingStats = null;
-    sheetInfo = {};
-    actualFileSizeKB = null;
-    
-    // Update UI
+    clearResult();
+    columnMap = {};
     mergeBtn.disabled = selectedFiles.length === 0;
     sheetSelect.innerHTML = '<option value="all">Consolidated View (All Sheets)</option>';
     previewInfo.textContent = selectedFiles.length + ' file(s) selected. Click "Merge Files" to process.';
-    
-    // Show file names in preview
-    let fileListHTML = '';
-    selectedFiles.forEach((file, index) => {
-        const fileSize = (file.size / 1024).toFixed(1);
-        const fileType = file.name.split('.').pop().toUpperCase();
-        fileListHTML += `
-            <div style="display: flex; align-items: center; gap: 0.8rem; padding: 0.8rem; background: white; border-radius: 6px; margin-bottom: 0.5rem; border-left: 4px solid #1E3C72; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
-                <i class="fas fa-file-excel" style="color: #1E3C72; font-size: 1.2rem;"></i>
-                <div style="flex: 1;">
-                    <div style="font-weight: 600; font-family: 'Segoe UI', sans-serif; color: #333;">${file.name}</div>
-                    <div style="display: flex; gap: 1rem; font-size: 0.8rem; color: #777; margin-top: 0.2rem;">
-                        <span>${fileSize} KB</span>
-                        <span>•</span>
-                        <span>${fileType} file</span>
-                    </div>
-                </div>
-                <div style="background: #1E3C72; color: white; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem;">
-                    ${index + 1}
+    previewCount.textContent = 'Showing 0 rows';
+    tableHeader.innerHTML = '';
+
+    const items = selectedFiles.map((file, index) => `
+        <div class="file-item">
+            <i class="fas fa-file-excel"></i>
+            <div class="file-item-text">
+                <div class="file-item-name">${escapeHtml(file.name)}</div>
+                <div class="file-item-meta">
+                    <span>${(file.size / 1024).toFixed(1)} KB</span><span>•</span>
+                    <span>${escapeHtml(fileExtension(file.name).toUpperCase())} file</span>
                 </div>
             </div>
-        `;
-    });
-    
+            <div class="file-item-index">${index + 1}</div>
+        </div>`).join('');
+
     previewBody.innerHTML = `
-        <tr>
-            <td colspan="100" style="padding: 2rem;">
-                <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
-                    <div style="background: #1E3C72; color: white; width: 48px; height: 48px; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                        <i class="fas fa-file-excel" style="font-size: 1.5rem;"></i>
-                    </div>
-                    <div>
-                        <h3 style="color: #1E3C72; margin: 0;">Selected Files (${selectedFiles.length})</h3>
-                        <p style="color: #777; margin: 0.3rem 0 0 0;">Supports .xlsx, .xls, .xlsm, and .csv files</p>
-                    </div>
+        <tr><td colspan="100" style="padding: 2rem;">
+            <div class="selected-files-head">
+                <div class="selected-files-icon"><i class="fas fa-file-excel"></i></div>
+                <div>
+                    <h3>Selected Files (${selectedFiles.length})</h3>
+                    <p>Excel (.xlsx, .xlsm, .xlsb, .xls, .xltx), OpenDocument (.ods), XML and CSV/TSV/TXT</p>
                 </div>
-                <div style="background: #f9fbff; padding: 1.5rem; border-radius: 8px; max-height: 300px; overflow-y: auto; border: 1px dashed #d0ddff;">
-                    ${fileListHTML}
+            </div>
+            <div class="selected-files-list">${items || '<p>No supported files selected.</p>'}</div>
+            <div class="ready-box">
+                <i class="fas fa-shield-check fa-shield-halved"></i>
+                <div>
+                    <div class="ready-title">Ready to merge, with an accuracy check</div>
+                    <div>• Values copied exactly: leading zeros, dates, blanks and symbols kept</div>
+                    <div>• Every row, cell and column total is checked against your files</div>
+                    <div>• A "Verification" sheet is added to the merged file as proof</div>
                 </div>
-                <div style="margin-top: 1.5rem; padding: 1.2rem; background: #e7f4ff; border-radius: 8px; border-left: 4px solid #4a7dff;">
-                    <div style="display: flex; align-items: flex-start; gap: 0.8rem; color: #1E3C72;">
-                        <i class="fas fa-info-circle" style="font-size: 1.2rem; margin-top: 0.1rem;"></i>
-                        <div>
-                            <div style="font-weight: 600; margin-bottom: 0.3rem;">Ready to Merge</div>
-                            <div style="font-size: 0.95rem;">
-                                <div style="margin-bottom: 0.3rem;">• Simple and robust data extraction</div>
-                                <div style="margin-bottom: 0.3rem;">• Preserves merged cells and headers</div>
-                                <div>• Dark blue headers with clean data rows</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </td>
-        </tr>
-    `;
-    
-    previewCount.textContent = 'Showing 0 rows';
-    fileInput.value = '';
+            </div>
+        </td></tr>`;
 }
 
 function updateFileCount() {
@@ -259,415 +255,276 @@ function updateFileCount() {
     summaryFileCount.textContent = selectedFiles.length;
 }
 
+// --------------------------------------------------------------------------
+// Merge
+// --------------------------------------------------------------------------
 async function mergeFiles() {
     if (selectedFiles.length === 0) {
-        showNotification('Please select at least one Excel file to merge.', 'error');
+        showNotification('Please select at least one file to merge.', 'error');
         return;
     }
-    
     mergeStartTime = Date.now();
-    
-    // Update UI for processing
-    mergeBtn.innerHTML = '<div class="loading"></div> Processing...';
+    mergeBtn.innerHTML = '<div class="loading"></div> Merging & checking...';
     mergeBtn.disabled = true;
     downloadBtn.disabled = true;
     progressBar.style.display = 'block';
     progressFill.style.width = '10%';
-    
-    // Show processing status
     previewInfo.textContent = 'Processing ' + selectedFiles.length + ' file(s)...';
-    
+
     try {
-        // Create FormData to send files to Python backend
         const formData = new FormData();
-        selectedFiles.forEach((file, index) => {
-            formData.append('files', file);
-        });
-        
-        // Send to Python backend
+        selectedFiles.forEach((file) => formData.append('files', file));
+        formData.append('add_source_columns', optSourceColumns.checked ? '1' : '0');
+        formData.append('exclude_total_rows', optExcludeTotals.checked ? '1' : '0');
+        formData.append('column_map', JSON.stringify(columnMap));
+
         progressFill.style.width = '30%';
-        const response = await fetch(API_BASE_URL + '/merge', {
-            method: 'POST',
-            body: formData
-        });
-        
-        progressFill.style.width = '70%';
-        
-        if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(errorData.error || 'Server error');
+        const response = await fetch(API_BASE_URL + '/merge', { method: 'POST', body: formData });
+        progressFill.style.width = '80%';
+
+        let result;
+        try {
+            result = await response.json();
+        } catch (e) {
+            throw new Error('The server returned an unexpected response (status ' + response.status + ').');
         }
-        
-        const result = await response.json();
+        if (!response.ok || !result.success) {
+            throw new Error(result.error || 'Merge failed');
+        }
         progressFill.style.width = '100%';
-        
-        if (result.error) {
-            throw new Error(result.error);
-        }
-        
-        if (!result.success) {
-            throw new Error('Merge operation failed');
-        }
-        
-        // Store merged data
-        mergedData = result.data;
-        sessionId = result.download_id;
-        processingStats = result.stats;
-        sheetInfo = result.sheet_info || {};
-        
-        // Calculate processing time
         mergeEndTime = Date.now();
-        
-        // Update summary
-        summarySheetCount.textContent = result.stats.tables || result.stats.sheets || 0;
-        summaryRowCount.textContent = result.stats.rows || 0;
-        summaryColumnCount.textContent = result.stats.columns || 0;
-        
-        // Update sheet dropdown with proper sheet options
+
+        mergeResult = result;
+        sessionId = result.download_id;
+        actualFileSizeKB = null;
+
+        summarySheetCount.textContent = fmtInt(result.stats.tables);
+        summaryRowCount.textContent = fmtInt(result.stats.rows);
+        summaryColumnCount.textContent = fmtInt(result.stats.columns);
+
         updateSheetDropdown();
-        
-        // Update preview
         updatePreview('all');
-        
-        // Enable download button
+        renderVerification();
         downloadBtn.disabled = false;
-        
-        // Calculate processing time for display
-        const processingTime = ((mergeEndTime - mergeStartTime) / 1000).toFixed(2);
-        
-        // Reset UI
-        mergeBtn.innerHTML = '<i class="fas fa-cogs"></i> Merge Files';
-        mergeBtn.disabled = false;
-        progressBar.style.display = 'none';
-        
-        showNotification('Successfully merged ' + selectedFiles.length + ' file(s) with ' + (result.stats.tables || result.stats.sheets || 0) + ' sheet(s) in ' + processingTime + 's', 'success');
-        
+
+        const seconds = ((mergeEndTime - mergeStartTime) / 1000).toFixed(2);
+        if (result.verification.passed) {
+            showNotification(`Merged ${fmtInt(result.stats.rows)} rows from ${result.stats.tables} sheet(s) in ${seconds}s. All accuracy checks passed.`, 'success');
+        } else {
+            showNotification('Merged, but some accuracy checks did not match. Please review the Accuracy Report.', 'error');
+        }
+        if (result.file_errors && result.file_errors.length) {
+            showNotification(`${result.file_errors.length} file(s) could not be read. See the Accuracy Report.`, 'error');
+        }
     } catch (error) {
         console.error('Error merging files:', error);
         showNotification('Error: ' + error.message, 'error');
-        
-        // Reset UI
-        mergeBtn.innerHTML = '<i class="fas fa-cogs"></i> Merge Files';
-        mergeBtn.disabled = false;
-        progressBar.style.display = 'none';
         previewInfo.textContent = 'Error: ' + error.message;
+    } finally {
+        mergeBtn.innerHTML = '<i class="fas fa-cogs"></i> Merge Files';
+        mergeBtn.disabled = selectedFiles.length === 0;
+        progressBar.style.display = 'none';
     }
+}
+
+function markResultStale(message) {
+    downloadBtn.disabled = true;
+    sessionId = null;
+    showNotification(message, 'info');
 }
 
 function updateSheetDropdown() {
-    sheetSelect.innerHTML = '';
-    
-    // Add consolidated view option
-    const allOption = document.createElement('option');
-    allOption.value = 'all';
-    allOption.textContent = 'Consolidated View (All Sheets)';
-    sheetSelect.appendChild(allOption);
-    
-    // Add individual sheets
-    for (const [key, info] of Object.entries(sheetInfo)) {
-        const option = document.createElement('option');
-        option.value = key; // Store the key to identify the sheet
-        option.textContent = `${info.filename} - ${info.sheet_name}`;
-        sheetSelect.appendChild(option);
+    const counts = mergeResult.preview.sheet_row_counts || {};
+    let html = '<option value="all">Consolidated View (All Sheets)</option>';
+    for (const key of Object.keys(mergeResult.sheet_info || {})) {
+        html += `<option value="${escapeHtml(key)}">${escapeHtml(key)} (${fmtInt(counts[key] || 0)} rows)</option>`;
     }
+    sheetSelect.innerHTML = html;
 }
 
-function updatePreview(viewType, sheetKey = null) {
-    if (!mergedData || !mergedData.consolidated || mergedData.consolidated.length === 0) {
-        previewBody.innerHTML = `
-            <tr>
-                <td colspan="100" style="text-align: center; padding: 4rem; color: #777;">
-                    <div style="background: #f9fbff; padding: 3rem; border-radius: 12px; border: 2px dashed #d0ddff;">
-                        <i class="fas fa-file-excel" style="font-size: 4rem; margin-bottom: 1.5rem; display: block; color: #1E3C72;"></i>
-                        <h3 style="margin-bottom: 0.5rem; color: #1E3C72; font-size: 1.5rem;">No Data to Display</h3>
-                        <p style="color: #777; max-width: 400px; margin: 0 auto;">Upload Excel files and click "Merge Files" to see the preview here</p>
-                    </div>
-                </td>
-            </tr>
-        `;
-        previewInfo.textContent = 'No data loaded';
-        previewCount.textContent = 'Showing 0 rows';
-        return;
+// --------------------------------------------------------------------------
+// Preview table
+// --------------------------------------------------------------------------
+function updatePreview(view) {
+    if (!mergeResult || !mergeResult.preview) return;
+    const preview = mergeResult.preview;
+    const headers = preview.columns;
+    let rows, totalRows, info;
+
+    if (view === 'all' || !preview.by_sheet[view]) {
+        rows = preview.rows;
+        totalRows = mergeResult.stats.rows;
+        info = `Consolidated view of all sheets (${Object.keys(mergeResult.sheet_info).length} sheets)`;
+    } else {
+        rows = preview.by_sheet[view];
+        totalRows = preview.sheet_row_counts[view] || rows.length;
+        info = `Sheet: ${view}`;
     }
-    
-    // Get headers (first row of consolidated data contains column names)
-    const headers = mergedData.consolidated[0];
-    const allDataRows = mergedData.consolidated.slice(1);
-    
-    // Find indices of source columns
-    const sourceFileIndex = headers.indexOf('Source_File');
-    const sourceSheetIndex = headers.indexOf('Source_Sheet');
-    
-    let rowsToDisplay = [];
-    let displayInfo = '';
-    let totalRowsInView = 0;
-    
-    if (viewType === 'all') {
-        // Show all rows
-        rowsToDisplay = allDataRows;
-        displayInfo = 'Consolidated view of all sheets (' + Object.keys(sheetInfo).length + ' sheets)';
-        totalRowsInView = allDataRows.length;
-    } else if (viewType === 'sheet' && sheetKey && sheetInfo[sheetKey]) {
-        // Show only rows from specific sheet
-        const sheet = sheetInfo[sheetKey];
-        rowsToDisplay = allDataRows.filter(row => {
-            return row[sourceFileIndex] === sheet.filename && 
-                   row[sourceSheetIndex] === sheet.sheet_name;
-        });
-        displayInfo = `Sheet: ${sheet.filename} - ${sheet.sheet_name}`;
-        totalRowsInView = sheet.row_count || rowsToDisplay.length;
-    } else if (viewType === 'source') {
-        // Show only source columns
-        return showSourceColumnsOnly();
-    }
-    
-    // Update table headers
-    tableHeader.innerHTML = '';
-    let headerRow = '<tr>';
-    
-    headers.forEach((header, index) => {
-        // Clean header for display
-        let headerText = header || 'Column ' + (index + 1);
-        
-        // Replace hierarchy indicators with arrows for better readability
-        headerText = headerText.replace(/__/g, ' → ');
-        headerText = headerText.replace(/_/g, ' ');
-        
-        // Special styling for source columns
-        if (header === 'Source_File' || header === 'Source_Sheet') {
-            headerRow += '<th style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: bold; min-width: 150px; border-right: 1px solid white; position: sticky; left: ' + (index * 150) + 'px; z-index: 11; padding: 0.9rem; border-bottom: 2px solid white;">' +
-                '<div style="display: flex; align-items: center; gap: 0.5rem;">' +
-                '<i class="fas fa-database"></i>' +
-                '<span>' + headerText + '</span>' +
-                '</div>' +
-                '</th>';
+
+    const isSource = (h) => h === 'Source_File' || h === 'Source_Sheet';
+    tableHeader.innerHTML = headers.map((h) =>
+        `<th class="${isSource(h) ? 'col-source' : ''}">${isSource(h) ? '<i class="fas fa-database"></i> ' : ''}${escapeHtml(h)}</th>`
+    ).join('');
+
+    const shown = rows.slice(0, 50);
+    let html = shown.map((row) => '<tr>' + headers.map((h, i) => {
+        const value = row[i];
+        let cell;
+        if (value === '' || value === null || value === undefined) {
+            cell = '<span class="cell-empty">-</span>';
+        } else if (typeof value === 'number') {
+            cell = `<span class="cell-number">${fmtNumber(value)}</span>`;
         } else {
-            headerRow += '<th style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: 600; min-width: 120px; border-right: 1px solid rgba(255,255,255,0.2); padding: 0.9rem; border-bottom: 2px solid rgba(255,255,255,0.2);">' +
-                headerText +
-                '</th>';
+            cell = escapeHtml(value);
         }
-    });
-    
-    headerRow += '</tr>';
-    tableHeader.innerHTML = headerRow;
-    
-    // Update table body with data
-    previewBody.innerHTML = '';
-    
-    // Show only first 50 rows for performance
-    const rowsToShow = rowsToDisplay.slice(0, 50);
-    
-    rowsToShow.forEach((row, rowIndex) => {
-        let rowHTML = '<tr>';
-        
-        headers.forEach((header, colIndex) => {
-            let value = row[colIndex] !== undefined ? row[colIndex] : '';
-            
-            // Format numbers with commas
-            if (typeof value === 'number' && !isNaN(value)) {
-                // Format with commas
-                value = value.toLocaleString('en-IN', {
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 2
-                });
-                
-                // Add color for zero values
-                if (parseFloat(value.replace(/,/g, '')) === 0) {
-                    value = '<span style="color: #999; font-style: italic;">' + value + '</span>';
-                }
-            }
-            
-            // Convert null/undefined to empty string
-            if (value === null || value === undefined || value === '') {
-                value = '<span style="color: #ccc;">-</span>';
-            }
-            
-            // Special styling for source columns (sticky)
-            if (header === 'Source_File' || header === 'Source_Sheet') {
-                rowHTML += '<td style="font-weight: 600; background-color: #f0f5ff; color: #1E3C72; border-right: 2px solid #d0ddff; position: sticky; left: ' + (colIndex * 150) + 'px; z-index: 10; padding: 0.8rem; font-family: \'Segoe UI\', sans-serif;">' +
-                    value +
-                    '</td>';
-            } else {
-                // Alternating row colors
-                const bgColor = rowIndex % 2 === 0 ? '#FFFFFF' : '#F8F9FA';
-                rowHTML += '<td style="background-color: ' + bgColor + '; border-right: 1px solid #F1F3F5; padding: 0.8rem;">' +
-                    value +
-                    '</td>';
-            }
-        });
-        
-        rowHTML += '</tr>';
-        previewBody.innerHTML += rowHTML;
-    });
-    
-    // Add info row if showing limited data
-    if (totalRowsInView > 50) {
-        previewBody.innerHTML +=
-            '<tr>' +
-            '<td colspan="' + headers.length + '" style="text-align: center; padding: 1.2rem; background: #e7f4ff; color: #1E3C72; font-weight: 600;">' +
-            '<div style="display: flex; align-items: center; justify-content: center; gap: 0.8rem;">' +
-            '<i class="fas fa-info-circle"></i>' +
-            '<span>Showing first 50 rows only. Full data will be included in the downloaded file.</span>' +
-            '</div>' +
-            '</td>' +
-            '</tr>';
+        return `<td class="${isSource(h) ? 'col-source' : ''}">${cell}</td>`;
+    }).join('') + '</tr>').join('');
+
+    if (totalRows > shown.length) {
+        html += `<tr><td colspan="${headers.length}" class="preview-more">
+            <i class="fas fa-info-circle"></i> Showing the first ${shown.length} rows only. All ${fmtInt(totalRows)} rows are in the downloaded file.
+        </td></tr>`;
     }
-    
-    previewInfo.textContent = displayInfo;
-    previewCount.textContent = 'Showing ' + Math.min(50, totalRowsInView) + ' of ' + totalRowsInView + ' total rows';
+    previewBody.innerHTML = html;
+    previewInfo.textContent = info;
+    previewCount.textContent = `Showing ${shown.length} of ${fmtInt(totalRows)} rows`;
 }
 
-function showSourceColumnsOnly() {
-    if (!mergedData || !mergedData.consolidated || mergedData.consolidated.length === 0) {
-        return;
+// --------------------------------------------------------------------------
+// Accuracy report
+// --------------------------------------------------------------------------
+function renderVerification() {
+    const v = mergeResult.verification;
+    const passed = v.passed;
+    const fileCheck = v.file_check || { passed: false, message: '' };
+
+    const banner = passed
+        ? `<div class="verify-banner pass">
+               <i class="fas fa-circle-check"></i>
+               <div>
+                   <div class="verify-title">All accuracy checks passed</div>
+                   <div>${fmtInt(v.output_rows)} rows and ${fmtInt(v.cells_checked)} cells were matched against your files. ${escapeHtml(fileCheck.message || '')}</div>
+               </div>
+           </div>`
+        : `<div class="verify-banner fail">
+               <i class="fas fa-triangle-exclamation"></i>
+               <div>
+                   <div class="verify-title">Some checks did not match</div>
+                   <div>Please review the rows marked below before using the merged file.</div>
+               </div>
+           </div>`;
+
+    const stat = (label, value) => `<div class="verify-stat"><div class="verify-stat-value">${value}</div><div class="verify-stat-label">${label}</div></div>`;
+    const stats = `<div class="verify-stats">
+        ${stat('Rows in your files', fmtInt(v.source_rows))}
+        ${stat('Rows left out (see reason)', fmtInt(v.excluded_rows))}
+        ${stat('Rows in merged file', fmtInt(v.output_rows))}
+        ${stat('Cells checked', fmtInt(v.cells_checked))}
+        ${stat('Column totals checked', fmtInt(v.columns.length))}
+    </div>`;
+
+    const badge = (ok) => ok
+        ? '<span class="badge-ok"><i class="fas fa-check"></i> Match</span>'
+        : '<span class="badge-fail"><i class="fas fa-xmark"></i> Mismatch</span>';
+
+    const sourceRows = v.sources.map((s) => {
+        const reasons = Object.entries(s.excluded_detail || {}).map(([r, n]) => `${n} ${escapeHtml(r)}`).join(', ');
+        return `<tr>
+            <td>${escapeHtml(s.file)}</td>
+            <td>${escapeHtml(s.sheet)}</td>
+            <td>${s.header_row ? 'Row ' + s.header_row + (s.header_rows > 1 ? '-' + (s.header_row + 1) : '') : '-'}</td>
+            <td class="num">${fmtInt(s.source_rows)}</td>
+            <td class="num" title="${reasons}">${fmtInt(s.excluded_rows)}${reasons ? `<div class="muted">${reasons}</div>` : ''}</td>
+            <td class="num">${fmtInt(s.output_rows)}</td>
+            <td>${badge(s.ok)}</td>
+        </tr>`;
+    }).join('');
+
+    const columnRows = v.columns.map((c) => `<tr>
+        <td>${escapeHtml(c.column)}</td>
+        <td class="num">${fmtNumber(c.source_total)}</td>
+        <td class="num">${fmtNumber(c.output_total)}</td>
+        <td class="num">${fmtNumber(c.difference)}</td>
+        <td>${badge(c.ok)}</td>
+    </tr>`).join('');
+
+    let suggestions = '';
+    const sugg = mergeResult.suggestions || [];
+    const combined = Object.entries(columnMap);
+    if (sugg.length || combined.length) {
+        suggestions = `<div class="verify-block">
+            <h4><i class="fas fa-code-merge"></i> Similar column names</h4>
+            <p class="muted">These columns have different names but may hold the same information. They are kept separate unless you choose to combine them.</p>
+            ${sugg.map((s) => `<div class="suggestion">
+                <span><strong>${escapeHtml(s.from)}</strong> &rarr; <strong>${escapeHtml(s.to)}</strong> <span class="muted">(${escapeHtml(s.reason)})</span></span>
+                <button class="btn btn-secondary btn-sm" data-combine-from="${escapeHtml(s.from)}" data-combine-to="${escapeHtml(s.to)}">Combine into "${escapeHtml(s.to)}"</button>
+            </div>`).join('')}
+            ${combined.map(([from, to]) => `<div class="suggestion combined">
+                <span><i class="fas fa-check"></i> <strong>${escapeHtml(from)}</strong> combined into <strong>${escapeHtml(to)}</strong></span>
+                <button class="btn btn-secondary btn-sm" data-uncombine="${escapeHtml(from)}">Undo</button>
+            </div>`).join('')}
+        </div>`;
     }
-    
-    const headers = mergedData.consolidated[0];
-    const rows = mergedData.consolidated.slice(1, 51);
-    const totalRows = mergedData.consolidated.length - 1;
-    
-    // Filter to only source columns
-    const sourceHeaders = headers.filter(h => h === 'Source_File' || h === 'Source_Sheet');
-    const sourceIndices = headers.map((h, i) => h === 'Source_File' || h === 'Source_Sheet' ? i : -1).filter(i => i !== -1);
-    
-    // Update headers
-    tableHeader.innerHTML = '';
-    let headerRow = '<tr>';
-    sourceHeaders.forEach((header, index) => {
-        headerRow += '<th style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: bold; min-width: 200px; border-right: 1px solid white; position: sticky; left: ' + (index * 200) + 'px; z-index: 11; padding: 0.9rem;">' +
-            '<div style="display: flex; align-items: center; gap: 0.5rem;">' +
-            '<i class="fas fa-database"></i>' +
-            '<span>' + header + '</span>' +
-            '</div>' +
-            '</th>';
-    });
-    headerRow += '</tr>';
-    tableHeader.innerHTML = headerRow;
-    
-    // Update rows
-    previewBody.innerHTML = '';
-    rows.forEach((row, rowIndex) => {
-        let rowHTML = '<tr>';
-        sourceIndices.forEach((colIndex, idx) => {
-            let value = row[colIndex] !== undefined ? row[colIndex] : '';
-            rowHTML += '<td style="font-weight: 600; background-color: ' + (rowIndex % 2 === 0 ? '#FFFFFF' : '#F8F9FA') + '; color: #1E3C72; border-right: 2px solid #d0ddff; position: sticky; left: ' + (idx * 200) + 'px; z-index: 10; padding: 0.8rem; font-family: \'Segoe UI\', sans-serif;">' +
-                (value || '<span style="color: #ccc;">-</span>') +
-                '</td>';
-        });
-        rowHTML += '</tr>';
-        previewBody.innerHTML += rowHTML;
-    });
-    
-    // Add info row if showing limited data
-    if (totalRows > 50) {
-        previewBody.innerHTML +=
-            '<tr>' +
-            '<td colspan="' + sourceHeaders.length + '" style="text-align: center; padding: 1.2rem; background: #e7f4ff; color: #1E3C72; font-weight: 600;">' +
-            '<div style="display: flex; align-items: center; justify-content: center; gap: 0.8rem;">' +
-            '<i class="fas fa-info-circle"></i>' +
-            '<span>Showing first 50 rows only. Full data will be included in the downloaded file.</span>' +
-            '</div>' +
-            '</td>' +
-            '</tr>';
-    }
-    
-    previewInfo.textContent = 'Source columns only view';
-    previewCount.textContent = 'Showing ' + Math.min(50, rows.length) + ' of ' + totalRows + ' total rows';
+
+    const notes = (mergeResult.warnings || []).map((w) => `<li>${escapeHtml(w)}</li>`).join('');
+    const errors = (mergeResult.file_errors || []).map((e) => `<li><strong>${escapeHtml(e.file)}:</strong> ${escapeHtml(e.error)}</li>`).join('');
+
+    verificationSection.innerHTML = `
+        <div class="section-header">
+            <h2><i class="fas fa-shield-halved"></i> Accuracy Report</h2>
+        </div>
+        <div class="verify-body">
+            ${banner}
+            ${stats}
+            ${errors ? `<div class="verify-block error-block"><h4><i class="fas fa-file-circle-xmark"></i> Files that could not be read (not included)</h4><ul>${errors}</ul></div>` : ''}
+            ${suggestions}
+            <div class="verify-block">
+                <h4><i class="fas fa-table-list"></i> Rows per sheet</h4>
+                <div class="verify-table-wrap"><table class="verify-table">
+                    <thead><tr><th>File</th><th>Sheet</th><th>Header found at</th><th>Rows in file</th><th>Left out</th><th>Rows merged</th><th>Result</th></tr></thead>
+                    <tbody>${sourceRows}</tbody>
+                </table></div>
+            </div>
+            <div class="verify-block">
+                <h4><i class="fas fa-calculator"></i> Column totals</h4>
+                ${columnRows ? `<div class="verify-table-wrap"><table class="verify-table">
+                    <thead><tr><th>Column</th><th>Total in your files</th><th>Total in merged file</th><th>Difference</th><th>Result</th></tr></thead>
+                    <tbody>${columnRows}</tbody>
+                </table></div>` : '<p class="muted">No columns with numbers were found.</p>'}
+            </div>
+            ${notes ? `<div class="verify-block warn-block"><h4><i class="fas fa-circle-info"></i> Please note</h4><ul>${notes}</ul></div>` : ''}
+            <p class="muted verify-foot">The same report is included as a "Verification" sheet inside the downloaded file.</p>
+        </div>`;
+    verificationSection.style.display = 'block';
 }
 
+// --------------------------------------------------------------------------
+// Download
+// --------------------------------------------------------------------------
 function showDownloadModal() {
-    if (!mergedData || !sessionId || !processingStats) {
+    if (!mergeResult || !sessionId) {
         showNotification('No data to download. Please merge files first.', 'error');
         return;
     }
-    
-    // Use actual file size if available, otherwise calculate accurate estimate
-    let fileSizeDisplay = '';
-    if (actualFileSizeKB) {
-        // Show actual file size from previous download
-        if (actualFileSizeKB >= 1024) {
-            fileSizeDisplay = (actualFileSizeKB / 1024).toFixed(2) + ' MB';
-        } else {
-            fileSizeDisplay = actualFileSizeKB.toFixed(0) + ' KB';
-        }
-    } else {
-        // Calculate more accurate file size estimate for merged Excel
-        const estimatedSizeKB = calculateAccurateFileSize();
-        if (estimatedSizeKB >= 1024) {
-            fileSizeDisplay = (estimatedSizeKB / 1024).toFixed(2) + ' MB';
-        } else {
-            fileSizeDisplay = estimatedSizeKB.toFixed(0) + ' KB';
-        }
-    }
-    
-    // Calculate processing time
-    const processingTime = mergeStartTime && mergeEndTime ? 
-        ((mergeEndTime - mergeStartTime) / 1000).toFixed(2) + 's' : '0s';
-    
-    // Update modal with current data
-    modalFileCount.textContent = selectedFiles.length;
-    modalSheetCount.textContent = processingStats.tables || processingStats.sheets || 0;
-    modalRowCount.textContent = processingStats.rows || 0;
-    modalColumnCount.textContent = processingStats.columns || 0;
-    modalTime.textContent = processingTime;
-    modalFileSize.textContent = fileSizeDisplay;
-    
-    reportModal.style.display = 'flex';
-}
+    const stats = mergeResult.stats;
+    $('modalFileCount').textContent = fmtInt(stats.files);
+    $('modalSheetCount').textContent = fmtInt(stats.tables);
+    $('modalRowCount').textContent = fmtInt(stats.rows);
+    $('modalColumnCount').textContent = fmtInt(stats.columns);
+    $('modalTime').textContent = mergeStartTime && mergeEndTime
+        ? ((mergeEndTime - mergeStartTime) / 1000).toFixed(2) + 's' : '-';
+    const sizeKB = actualFileSizeKB || stats.file_size_kb;
+    $('modalFileSize').textContent = sizeKB ? formatSize(Math.max(sizeKB, 1)) : '-';
 
-function calculateAccurateFileSize() {
-    if (!processingStats || !mergedData) return 0;
-    
-    const rows = processingStats.rows || 0;
-    const columns = processingStats.columns || 0;
-    
-    // More accurate estimation for Excel files:
-    // Excel uses compression (ZIP), so actual file size is much smaller than raw data
-    // Typical compression ratio for Excel is about 10:1 for text data
-    
-    // Estimate based on actual data characteristics
-    let totalDataSize = 0;
-    
-    if (mergedData.consolidated && mergedData.consolidated.length > 1) {
-        // Sample first 100 rows to estimate data density
-        const sampleRows = Math.min(100, mergedData.consolidated.length - 1);
-        let totalChars = 0;
-        let numericCells = 0;
-        
-        for (let i = 1; i <= sampleRows; i++) {
-            const row = mergedData.consolidated[i];
-            if (row) {
-                for (let j = 0; j < Math.min(columns, row.length); j++) {
-                    const cell = row[j];
-                    if (cell !== null && cell !== undefined && cell !== '') {
-                        if (typeof cell === 'number') {
-                            numericCells++;
-                            totalChars += 8; // Average number size
-                        } else {
-                            totalChars += String(cell).length;
-                        }
-                    }
-                }
-            }
-        }
-        
-        // Calculate average bytes per cell
-        const avgBytesPerCell = (totalChars * 2) / (sampleRows * Math.min(columns, mergedData.consolidated[1]?.length || columns));
-        
-        // Excel compression factor (typically 10:1 for text, better for numbers)
-        const compressionFactor = 0.15; // 15% of raw size
-        
-        // Estimate total size
-        totalDataSize = rows * columns * avgBytesPerCell * compressionFactor;
-    } else {
-        // Fallback estimation
-        totalDataSize = rows * columns * 20 * 0.15; // 20 bytes per cell raw, 15% compressed
-    }
-    
-    // Add Excel overhead (file structure, styles, etc.)
-    const excelOverhead = 50 * 1024; // 50KB overhead for Excel file structure
-    
-    return Math.max(10, (totalDataSize + excelOverhead) / 1024); // Return in KB, minimum 10KB
+    const v = mergeResult.verification;
+    const box = $('modalVerification');
+    box.className = 'disclaimer-box ' + (v.passed ? 'verify-ok' : 'verify-bad');
+    box.innerHTML = v.passed
+        ? `<h4><i class="fas fa-circle-check"></i> Accuracy verified</h4>
+           <p>${fmtInt(v.output_rows)} rows and ${fmtInt(v.cells_checked)} cells match your files, and all ${v.columns.length} column totals agree. The file also contains a "Verification" sheet with the full report.</p>`
+        : `<h4><i class="fas fa-triangle-exclamation"></i> Please review before use</h4>
+           <p>Some accuracy checks did not match. The "Verification" sheet in the file shows exactly which ones.</p>`;
+    reportModal.style.display = 'flex';
 }
 
 async function downloadMergedFile() {
@@ -675,188 +532,99 @@ async function downloadMergedFile() {
         showNotification('No merged file available for download.', 'error');
         return;
     }
-    
     try {
-        // Update button to show downloading
         confirmDownload.innerHTML = '<div class="loading"></div> Downloading...';
         confirmDownload.disabled = true;
-        
-        // Download the merged file from Python backend
+
         const response = await fetch(API_BASE_URL + '/download/' + sessionId);
-        
         if (!response.ok) {
-            throw new Error('Download failed');
+            let message = 'Download failed';
+            try { message = (await response.json()).error || message; } catch (e) { /* ignore */ }
+            throw new Error(message);
         }
-        
         const blob = await response.blob();
-        const actualSizeKB = blob.size / 1024;
-        
-        // Store actual file size for future reference
-        actualFileSizeKB = actualSizeKB;
-        
+        actualFileSizeKB = blob.size / 1024;
+
         const url = URL.createObjectURL(blob);
-        
         const a = document.createElement('a');
         a.href = url;
         a.download = 'Merged_Excel_' + new Date().toISOString().slice(0, 10) + '.xlsx';
         document.body.appendChild(a);
         a.click();
-        
         setTimeout(() => {
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
         }, 100);
-        
-        // Update statistics from backend after successful download
+
         await loadUserData();
-        
-        // Update modal with actual file size
-        let actualSizeDisplay = '';
-        if (actualSizeKB >= 1024) {
-            actualSizeDisplay = (actualSizeKB / 1024).toFixed(2) + ' MB';
-        } else {
-            actualSizeDisplay = actualSizeKB.toFixed(0) + ' KB';
-        }
-        modalFileSize.textContent = actualSizeDisplay;
-        
-        // Reset button
-        confirmDownload.innerHTML = '<i class="fas fa-download"></i> Download Merged File';
-        confirmDownload.disabled = false;
-        
-        // Close modal after a short delay
+        $('modalFileSize').textContent = formatSize(actualFileSizeKB);
         setTimeout(() => {
             reportModal.style.display = 'none';
-            showNotification('Merged Excel file (' + actualSizeDisplay + ') downloaded successfully!', 'success');
+            showNotification('Merged Excel file (' + formatSize(actualFileSizeKB) + ') downloaded successfully!', 'success');
         }, 500);
-        
     } catch (error) {
         console.error('Error downloading file:', error);
-        
-        // Reset button
+        showNotification('Download error: ' + error.message, 'error');
+    } finally {
         confirmDownload.innerHTML = '<i class="fas fa-download"></i> Download Merged File';
         confirmDownload.disabled = false;
-        
-        showNotification('Download error: ' + error.message, 'error');
     }
 }
 
-function resetTool() {
-    selectedFiles = [];
-    mergedData = null;
+// --------------------------------------------------------------------------
+// Reset
+// --------------------------------------------------------------------------
+function clearResult() {
+    mergeResult = null;
     sessionId = null;
-    processingStats = null;
-    sheetInfo = {};
     mergeStartTime = null;
     mergeEndTime = null;
     actualFileSizeKB = null;
-    
-    // Reset UI
-    updateFileCount();
     summarySheetCount.textContent = '0';
     summaryRowCount.textContent = '0';
     summaryColumnCount.textContent = '0';
-    
-    mergeBtn.disabled = true;
     downloadBtn.disabled = true;
+    verificationSection.style.display = 'none';
+    verificationSection.innerHTML = '';
+}
+
+function resetTool(silent) {
+    selectedFiles = [];
+    columnMap = {};
+    clearResult();
+    updateFileCount();
+    mergeBtn.disabled = true;
     progressBar.style.display = 'none';
-    
     sheetSelect.innerHTML = '<option value="all">Consolidated View (All Sheets)</option>';
-    
+    tableHeader.innerHTML = '';
     previewBody.innerHTML = `
-        <tr>
-            <td colspan="100" style="text-align: center; padding: 4rem; color: #777;">
-                <div style="background: #f9fbff; padding: 3rem; border-radius: 12px; border: 2px dashed #d0ddff;">
-                    <i class="fas fa-file-excel" style="font-size: 4rem; margin-bottom: 1.5rem; display: block; color: #1E3C72;"></i>
-                    <h3 style="margin-bottom: 0.5rem; color: #1E3C72; font-size: 1.5rem;">Excel Merge Tool Ready</h3>
-                    <p style="color: #777; max-width: 400px; margin: 0 auto;">Drag & drop Excel files or click "Browse Files" to begin merging</p>
-                </div>
-            </td>
-        </tr>
-    `;
-    
-    previewInfo.textContent = 'No data loaded. Please upload Excel files to begin.';
+        <tr><td colspan="100" class="preview-empty">
+            <div class="preview-empty-box">
+                <i class="fas fa-file-excel"></i>
+                <h3>Excel Merge Tool Ready</h3>
+                <p>Drag & drop your files or click "Browse Files" to begin merging</p>
+            </div>
+        </td></tr>`;
+    previewInfo.textContent = 'No data loaded. Please upload files to begin.';
     previewCount.textContent = 'Showing 0 rows';
-    
     fileInput.value = '';
-    
-    showNotification('Tool has been reset successfully.', 'success');
+    if (!silent) showNotification('Tool has been reset successfully.', 'success');
 }
 
+// --------------------------------------------------------------------------
+// Notifications
+// --------------------------------------------------------------------------
 function showNotification(message, type = 'info') {
-    // Remove existing notifications
-    document.querySelectorAll('.notification').forEach(n => n.remove());
-    
-    // Create notification element
+    document.querySelectorAll('.notification').forEach((n) => n.remove());
     const notification = document.createElement('div');
-    notification.className = 'notification';
-    notification.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        padding: 1rem 1.5rem;
-        border-radius: 8px;
-        color: white;
-        font-weight: 600;
-        z-index: 9999;
-        display: flex;
-        align-items: center;
-        gap: 0.8rem;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-        animation: slideIn 0.3s ease;
-        max-width: 400px;
-        line-height: 1.5;
-    `;
-    
-    // Set color based on type
-    if (type === 'success') {
-        notification.style.background = 'linear-gradient(135deg, #28a745 0%, #218838 100%)';
-        notification.style.borderLeft = '4px solid #155724';
-    } else if (type === 'error') {
-        notification.style.background = 'linear-gradient(135deg, #dc3545 0%, #c82333 100%)';
-        notification.style.borderLeft = '4px solid #721c24';
-    } else {
-        notification.style.background = 'linear-gradient(135deg, #4a7dff 0%, #2a5298 100%)';
-        notification.style.borderLeft = '4px solid #1E3C72';
-    }
-    
-    // Add icon based on type
-    let icon = 'info-circle';
-    if (type === 'success') icon = 'check-circle';
-    if (type === 'error') icon = 'exclamation-circle';
-    
-    notification.innerHTML =
-        '<i class="fas fa-' + icon + '" style="font-size: 1.2rem;"></i>' +
-        '<span>' + message + '</span>';
-    
+    notification.className = 'notification notification-' + type;
+    const icon = type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle';
+    notification.innerHTML = `<i class="fas fa-${icon}"></i><span>${escapeHtml(message)}</span>`;
     document.body.appendChild(notification);
-    
-    // Remove notification after 5 seconds
     setTimeout(() => {
-        notification.style.animation = 'slideOut 0.3s ease';
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.parentNode.removeChild(notification);
-            }
-        }, 300);
-    }, 5000);
-    
-    // Add CSS for animations if not exists
-    if (!document.querySelector('#notification-styles')) {
-        const style = document.createElement('style');
-        style.id = 'notification-styles';
-        style.textContent = `
-            @keyframes slideIn {
-                from { transform: translateX(100%); opacity: 0; }
-                to { transform: translateX(0); opacity: 1; }
-            }
-            @keyframes slideOut {
-                from { transform: translateX(0); opacity: 1; }
-                to { transform: translateX(100%); opacity: 0; }
-            }
-        `;
-        document.head.appendChild(style);
-    }
+        notification.classList.add('notification-out');
+        setTimeout(() => notification.remove(), 300);
+    }, 6000);
 }
 
-// Initialize the application
 init();
