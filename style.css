@@ -1301,7 +1301,8 @@ body {
 /* Preview table cells */
 .preview-table th.col-source, .preview-table td.col-source { background-color: var(--light-blue); color: var(--primary-blue); font-weight: 600; }
 .preview-table th.col-source { background: var(--secondary-blue); color: white; }
-.preview-table td { white-space: pre-wrap; }
+/* Keep line breaks inside real data cells only (not the file list / messages) */
+.preview-table td.cell-data { white-space: pre-wrap; }
 .cell-empty { color: #ccc; }
 .cell-number { font-variant-numeric: tabular-nums; }
 .preview-more { text-align: center; padding: 1.2rem; background: #e7f4ff; color: var(--primary-blue); font-weight: 600; }

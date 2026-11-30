@@ -377,7 +377,7 @@ function updatePreview(view) {
         } else {
             cell = escapeHtml(value);
         }
-        return `<td class="${isSource(h) ? 'col-source' : ''}">${cell}</td>`;
+        return `<td class="cell-data${isSource(h) ? ' col-source' : ''}">${cell}</td>`;
     }).join('') + '</tr>').join('');
 
     if (totalRows > shown.length) {
