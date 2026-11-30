@@ -31,7 +31,6 @@ import csv
 import datetime as dt
 import io
 import math
-import os
 import re
 import struct
 import unicodedata
@@ -55,9 +54,6 @@ SUPPORTED_EXTENSIONS = (
 SOURCE_FILE_COL = 'Source_File'
 SOURCE_SHEET_COL = 'Source_Sheet'
 
-# Workbooks up to this size are fully loaded, which lets us read merged
-# header cells and detect formulas that have no saved result.
-FULL_LOAD_LIMIT = 8 * 1024 * 1024
 EXCEL_MAX_ROWS = 1048576
 EXCEL_MAX_COLS = 16384
 EXCEL_MAX_TEXT = 32767
@@ -257,6 +253,11 @@ class RawSheet:
     """A sheet exactly as read: a grid of native values (row/col 0-based)."""
 
     def __init__(self, name, rows, formats=None, merges=None, hidden=False):
+        # Trailing blank rows carry no data
+        while rows and not _row_has_data(rows[-1]):
+            rows.pop()
+            if formats:
+                formats.pop()
         self.name = name
         self.rows = rows          # list of lists of values
         self.formats = formats    # parallel list of lists of number formats, or None
@@ -273,6 +274,29 @@ class RawSheet:
         if self.formats is None or r >= len(self.formats) or c >= len(self.formats[r]):
             return None
         return self.formats[r][c]
+
+
+def _row_has_data(values):
+    for v in values:
+        if v is not None and not (isinstance(v, str) and v.strip() == ''):
+            return True
+    return False
+
+
+def _place_row(rows, formats, row_number, values, fmts=None):
+    """Store a row read by its row number (1-based).
+
+    Blank rows are not stored, and the gap before a row is only filled once a
+    row with data arrives, so sheets formatted down to row 1,048,576 do not
+    create a million empty rows.
+    """
+    if not _row_has_data(values):
+        return
+    while len(rows) < row_number - 1:
+        rows.append([])
+        if formats is not None:
+            formats.append([])
+    _append_row(rows, formats, values, fmts)
 
 
 def _append_row(rows, formats, values, fmts=None):
@@ -502,9 +526,7 @@ def _fast_read_sheet(zf, target, name, hidden, shared, xf_formats, date_styles, 
         if kind == 'merge':
             merges.append(a)
             continue
-        while len(rows) < a - 1:
-            _append_row(rows, formats, [])
-        _append_row(rows, formats, b, c)
+        _place_row(rows, formats, a, b, c)
     sheet = RawSheet(name, rows, formats, merges, hidden=hidden)
     if state['missing_formula']:
         sheet.notes.append(
@@ -607,68 +629,34 @@ def _read_ooxml(path):
 
 
 def _read_ooxml_openpyxl(path):
-    full = os.path.getsize(path) <= FULL_LOAD_LIMIT
-    with open(path, 'rb') as fh:
-        data = fh.read()
+    """Fallback reader for unusual .xlsx files (streaming, read-only)."""
     try:
-        wb = load_workbook(io.BytesIO(data), data_only=True, read_only=not full)
+        with open(path, 'rb') as fh:
+            wb = load_workbook(io.BytesIO(fh.read()), data_only=True, read_only=True)
     except Exception as exc:
         raise FileReadError(f'Could not open this Excel workbook ({str(exc)[:120]}).')
-    formula_wb = None
-    if full:
-        try:
-            formula_wb = load_workbook(io.BytesIO(data), data_only=False, read_only=True)
-        except Exception:
-            formula_wb = None
-
     sheets = []
     for ws in wb.worksheets:
         rows, formats = [], []
-        if not full:
-            ws.reset_dimensions()
-            for row in ws.iter_rows():
-                values, fmts = [], []
-                for cell in row:
-                    col = getattr(cell, 'column', None)
-                    if col is None:
-                        continue
-                    while len(values) < col - 1:
-                        values.append(None)
-                        fmts.append(None)
-                    values.append(cell.value)
-                    fmts.append(getattr(cell, 'number_format', None))
-                row_idx = getattr(row[0], 'row', None) if row else None
-                if row_idx is not None:
-                    while len(rows) < row_idx - 1:
-                        _append_row(rows, formats, [])
-                _append_row(rows, formats, values, fmts)
-            merges = []
-        else:
-            max_row, max_col = ws.max_row, ws.max_column
-            for row in ws.iter_rows(min_row=1, min_col=1, max_row=max_row, max_col=max_col):
-                values = [c.value for c in row]
-                fmts = [c.number_format for c in row]
-                _append_row(rows, formats, values, fmts)
-            merges = [(m.min_row - 1, m.min_col - 1, m.max_row - 1, m.max_col - 1)
-                      for m in ws.merged_cells.ranges]
-        sheet = RawSheet(ws.title, rows, formats, merges, hidden=(ws.sheet_state != 'visible'))
-
-        if formula_wb is not None and ws.title in formula_wb.sheetnames:
-            missing = 0
-            fws = formula_wb[ws.title]
-            for r_idx, frow in enumerate(fws.iter_rows(min_row=1, min_col=1, values_only=True)):
-                for c_idx, fval in enumerate(frow):
-                    if isinstance(fval, str) and fval.startswith('=') and sheet.cell(r_idx, c_idx) is None:
-                        missing += 1
-            if missing:
-                sheet.notes.append(
-                    f'{missing} formula cell(s) have no saved result, so they are blank in the output. '
-                    'Open the file in Excel, press Save, and upload it again to include them.')
-        sheets.append(sheet)
+        ws.reset_dimensions()
+        for row in ws.iter_rows():
+            values, fmts = [], []
+            row_idx = None
+            for cell in row:
+                col = getattr(cell, 'column', None)
+                if col is None:
+                    continue
+                row_idx = cell.row
+                while len(values) < col - 1:
+                    values.append(None)
+                    fmts.append(None)
+                values.append(cell.value)
+                fmts.append(getattr(cell, 'number_format', None))
+            if row_idx is not None:
+                _place_row(rows, formats, row_idx, values, fmts)
+        sheets.append(RawSheet(ws.title, rows, formats, [], hidden=(ws.sheet_state != 'visible')))
     try:
         wb.close()
-        if formula_wb is not None:
-            formula_wb.close()
     except Exception:
         pass
     return sheets
@@ -1593,7 +1581,8 @@ def write_output(result, path):
     for row, fmts in zip(result.rows, result.formats):
         ws.append([_make_cell(ws, v, f) for v, f in zip(row, fmts)])
 
-    _write_verification_sheet(wb, result)
+    if result.verification is not None:
+        _write_verification_sheet(wb, result)
     wb.save(path)
 
 
@@ -1714,11 +1703,14 @@ def readback_check(path, result):
 # --------------------------------------------------------------------------
 
 def merge_files(file_entries, output_path, add_source_columns=True, exclude_total_rows=False,
-                column_map=None):
-    """Merge files and write the verified output.
+                column_map=None, with_report=False):
+    """Merge files into one sheet and write the output.
 
     file_entries: list of (path_on_disk, original_filename)
     column_map:   optional {header name: header name to merge it into}
+    with_report:  also run the verification checks and add a Verification
+                  sheet. Off for the website (keeps merges fast and light);
+                  used by the tests to prove the merge is exact.
     Returns (MergeResult, file_errors) where file_errors is a list of
     {'file': name, 'error': message}.
     """
@@ -1745,10 +1737,8 @@ def merge_files(file_entries, output_path, add_source_columns=True, exclude_tota
         found = False
         for raw in sheets:
             t = build_table(raw, filename, key_map)
-            if not t.columns:
-                continue
-            if not t.rows and not t.excluded:
-                t.notes.append('This sheet has a header but no data rows.')
+            if not t.columns or not t.rows:
+                continue  # empty sheet, or header with no data rows
             tables.append(t)
             found = True
         if not found:
@@ -1761,12 +1751,14 @@ def merge_files(file_entries, output_path, add_source_columns=True, exclude_tota
         raise FileReadError(
             f'The merged data has {len(result.rows):,} rows, more than Excel allows on one sheet '
             '(1,048,576). Please merge the files in smaller groups.')
-    result.suggestions = suggest_similar_columns(tables, result)
-    result.warnings = collect_warnings(result)
-    result.verification = verify(result)
+    if with_report:
+        result.suggestions = suggest_similar_columns(tables, result)
+        result.warnings = collect_warnings(result)
+        result.verification = verify(result)
     if result.rows:
         write_output(result, output_path)
-        result.verification['file_check'] = readback_check(output_path, result)
-        if not result.verification['file_check']['passed']:
-            result.verification['passed'] = False
+        if with_report:
+            result.verification['file_check'] = readback_check(output_path, result)
+            if not result.verification['file_check']['passed']:
+                result.verification['passed'] = False
     return result, file_errors

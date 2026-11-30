@@ -99,7 +99,7 @@ class EngineTests(unittest.TestCase):
     def test_values_are_copied_exactly(self):
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, errors = M.merge_files([(a, 'a.xlsx')], self.out)
+        result, errors = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True)
         self.assertEqual(errors, [])
         header, rows, wb = self.merged_rows()
         self.assertEqual(header, ['Source_File', 'Source_Sheet', 'Emp Code', 'Employee Name',
@@ -118,7 +118,7 @@ class EngineTests(unittest.TestCase):
     def test_title_rows_skipped_and_repeated_header_removed(self):
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, _ = M.merge_files([(a, 'a.xlsx')], self.out)
+        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True)
         src = result.verification['sources'][0]
         self.assertEqual(src['header_row'], 3)
         self.assertEqual(src['excluded_detail'], {'repeated header row': 1})
@@ -130,7 +130,7 @@ class EngineTests(unittest.TestCase):
     def test_exclude_total_rows_option(self):
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, exclude_total_rows=True)
+        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True, exclude_total_rows=True)
         self.assertEqual(len(result.rows), 3)
         self.assertTrue(result.verification['passed'])
         amount = next(c for c in result.verification['columns'] if c['column'] == 'Amount (₹)')
@@ -140,7 +140,7 @@ class EngineTests(unittest.TestCase):
         a, b = self.path('a.xlsx'), self.path('b.xlsx')
         make_salary_book(a)
         make_second_book(b)
-        result, _ = M.merge_files([(a, 'a.xlsx'), (b, 'b.xlsx')], self.out)
+        result, _ = M.merge_files([(a, 'a.xlsx'), (b, 'b.xlsx')], self.out, with_report=True)
         self.assertIn('Emp Code', result.columns)
         self.assertNotIn('EMP CODE', result.columns)     # same column, different case
         self.assertIn('Emp Name', result.columns)        # different name: kept separate...
@@ -153,7 +153,7 @@ class EngineTests(unittest.TestCase):
         a, b = self.path('a.xlsx'), self.path('b.xlsx')
         make_salary_book(a)
         make_second_book(b)
-        result, _ = M.merge_files([(a, 'a.xlsx'), (b, 'b.xlsx')], self.out,
+        result, _ = M.merge_files([(a, 'a.xlsx'), (b, 'b.xlsx')], self.out, with_report=True,
                                   column_map={'Emp Name': 'Employee Name'})
         self.assertNotIn('Emp Name', result.columns)
         col = result.columns.index('Employee Name')
@@ -164,7 +164,7 @@ class EngineTests(unittest.TestCase):
         a, b = self.path('a.xlsx'), self.path('b.xlsx')
         make_salary_book(a)
         make_second_book(b)
-        result, _ = M.merge_files([(a, 'a.xlsx'), (b, 'b.xlsx')], self.out)
+        result, _ = M.merge_files([(a, 'a.xlsx'), (b, 'b.xlsx')], self.out, with_report=True)
         self.assertEqual(result.columns[:9], ['Source_File', 'Source_Sheet', 'Emp Code', 'Employee Name',
                                               'Amount (₹)', 'Growth %', 'Join Date', 'Bonus', 'Remarks'])
         self.assertEqual(result.columns[9:], ['Emp Name', 'Department'])
@@ -172,14 +172,14 @@ class EngineTests(unittest.TestCase):
     def test_without_source_columns(self):
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, add_source_columns=False)
+        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True, add_source_columns=False)
         self.assertEqual(result.columns[0], 'Emp Code')
         self.assertTrue(result.verification['passed'])
 
     def test_grouped_two_row_header(self):
         p = self.path('g.xlsx')
         make_grouped_header_book(p)
-        result, _ = M.merge_files([(p, 'g.xlsx')], self.out)
+        result, _ = M.merge_files([(p, 'g.xlsx')], self.out, with_report=True)
         self.assertEqual(result.columns[2:], ['Region', 'January - Qty', 'January - Amount',
                                               'February - Qty', 'February - Amount'])
         self.assertEqual(len(result.rows), 2)
@@ -188,7 +188,7 @@ class EngineTests(unittest.TestCase):
     def test_verification_catches_a_lost_row(self):
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, _ = M.merge_files([(a, 'a.xlsx')], self.out)
+        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True)
         # Simulate a merge bug: drop one row and re-verify
         result.rows.pop(0)
         result.formats.pop(0)
@@ -200,7 +200,7 @@ class EngineTests(unittest.TestCase):
     def test_verification_catches_a_changed_value(self):
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, _ = M.merge_files([(a, 'a.xlsx')], self.out)
+        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True)
         result.rows[0][2] = '123'   # leading zeros lost
         v = M.verify(result)
         self.assertFalse(v['passed'])
@@ -209,7 +209,7 @@ class EngineTests(unittest.TestCase):
     def test_verification_catches_a_shifted_column(self):
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, _ = M.merge_files([(a, 'a.xlsx')], self.out)
+        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True)
         row = result.rows[1]
         row[4], row[7] = row[7], row[4]   # Amount and Bonus swapped in one row
         self.assertFalse(M.verify(result)['passed'])
@@ -217,7 +217,7 @@ class EngineTests(unittest.TestCase):
     def test_readback_catches_a_damaged_file(self):
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, _ = M.merge_files([(a, 'a.xlsx')], self.out)
+        result, _ = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True)
         self.assertTrue(result.verification['file_check']['passed'])
         wb = load_workbook(self.out)
         wb['Merged_Data']['E2'] = 1
@@ -231,7 +231,7 @@ class EngineTests(unittest.TestCase):
             fh.write('Emp Code,Name,Amount,Joined,Account No,Note\n')
             fh.write('00123,Ravi,"1,500.50",2024-01-15,123456789012345678,"multi\nline"\n')
             fh.write('456,Sita,"1,23,456",15/01/2024,42,\n')
-        result, errors = M.merge_files([(p, 'c.csv')], self.out)
+        result, errors = M.merge_files([(p, 'c.csv')], self.out, with_report=True)
         self.assertEqual(errors, [])
         r1, r2 = result.rows
         self.assertEqual(r1[2], '00123')
@@ -248,7 +248,7 @@ class EngineTests(unittest.TestCase):
         p = self.path('eu.csv')
         with open(p, 'w', encoding='cp1252', newline='') as fh:
             fh.write('Name;Betrag\nMüller;1,50\nSchmidt;2,75\n')
-        result, _ = M.merge_files([(p, 'eu.csv')], self.out)
+        result, _ = M.merge_files([(p, 'eu.csv')], self.out, with_report=True)
         self.assertEqual(result.columns[2:], ['Name', 'Betrag'])
         self.assertEqual(result.rows[0][2:], ['Müller', '1,50'])
 
@@ -263,7 +263,7 @@ class EngineTests(unittest.TestCase):
 
     def test_xlsb_merge(self):
         p = os.path.join(FIXTURES, 'test1.xlsb')
-        result, errors = M.merge_files([(p, 'test1.xlsb')], self.out)
+        result, errors = M.merge_files([(p, 'test1.xlsb')], self.out, with_report=True)
         self.assertEqual(errors, [])
         self.assertTrue(result.verification['passed'])
         self.assertIsInstance(result.rows[0][2], dt.datetime)
@@ -276,7 +276,7 @@ class EngineTests(unittest.TestCase):
                      '<tr><td>2024-04-01</td><td>NEFT &amp; charges</td><td>000123</td><td>1,250.00</td></tr>'
                      '<tr><td>2024-04-02</td><td>ATM</td><td></td><td>500</td></tr>'
                      '</table></body></html>')
-        result, errors = M.merge_files([(p, 'bank.xls')], self.out)
+        result, errors = M.merge_files([(p, 'bank.xls')], self.out, with_report=True)
         self.assertEqual(errors, [])
         self.assertEqual(result.columns[2:], ['Txn Date', 'Narration', 'Chq No', 'Debit'])
         self.assertEqual(result.rows[0][2:], [dt.datetime(2024, 4, 1), 'NEFT & charges', '000123', 1250.0])
@@ -297,7 +297,7 @@ class EngineTests(unittest.TestCase):
                      '<Cell><Data ss:Type="DateTime">2024-05-06T00:00:00.000</Data></Cell></Row>'
                      '<Row><Cell ss:Index="2"><Data ss:Type="Number">3</Data></Cell></Row>'
                      '</Table></Worksheet></Workbook>')
-        result, errors = M.merge_files([(p, 'old.xml')], self.out)
+        result, errors = M.merge_files([(p, 'old.xml')], self.out, with_report=True)
         self.assertEqual(errors, [])
         self.assertEqual(result.rows[0][2:], ['007', 12.5, dt.datetime(2024, 5, 6)])
         self.assertEqual(result.rows[1][2:], [None, 3, None])
@@ -307,7 +307,7 @@ class EngineTests(unittest.TestCase):
         for ext in ('xlsm', 'xltx'):
             p = self.path('a.' + ext)
             make_salary_book(p)
-            result, errors = M.merge_files([(p, 'a.' + ext)], self.out)
+            result, errors = M.merge_files([(p, 'a.' + ext)], self.out, with_report=True)
             self.assertEqual(errors, [], ext)
             self.assertEqual(result.rows[0][2], '00123')
 
@@ -317,10 +317,10 @@ class EngineTests(unittest.TestCase):
         make_salary_book(a)
         xls = soffice_convert(a, 'xls', self.tmp)
         ods = soffice_convert(a, 'ods', self.tmp)
-        base, _ = M.merge_files([(a, 'a.xlsx')], self.out)
+        base, _ = M.merge_files([(a, 'a.xlsx')], self.out, with_report=True)
         for p in (xls, ods):
             out = self.path('m_' + os.path.basename(p) + '.xlsx')
-            result, errors = M.merge_files([(p, 'a.xlsx')], out)
+            result, errors = M.merge_files([(p, 'a.xlsx')], out, with_report=True)
             self.assertEqual(errors, [], p)
             self.assertTrue(result.verification['passed'], p)
             self.assertEqual([[M.canon(v) for v in r[2:]] for r in result.rows],
@@ -333,7 +333,7 @@ class EngineTests(unittest.TestCase):
         ws.append(['Item', 'Qty', 'Value'])
         ws.append(['Pen', 2, '=B2*10'])   # never calculated, so no saved result
         wb.save(p)
-        result, _ = M.merge_files([(p, 'f.xlsx')], self.out)
+        result, _ = M.merge_files([(p, 'f.xlsx')], self.out, with_report=True)
         self.assertTrue(any('formula' in w for w in result.warnings))
 
     def test_fast_reader_matches_openpyxl(self):
@@ -345,7 +345,7 @@ class EngineTests(unittest.TestCase):
             paths.append(self.path(name))
         a = self.path('a.xlsx')
         make_salary_book(a)
-        M.merge_files([(a, 'a.xlsx'), (os.path.join(FIXTURES, 'test1.xlsx'), 't.xlsx')], self.out)
+        M.merge_files([(a, 'a.xlsx'), (os.path.join(FIXTURES, 'test1.xlsx'), 't.xlsx')], self.out, with_report=True)
         paths.append(self.out)   # our own output too
         for p in paths:
             fast = M._fast_read_ooxml(p)
@@ -354,7 +354,6 @@ class EngineTests(unittest.TestCase):
             for f, o in zip(fast, slow):
                 self.assertEqual([[M.canon(v) for v in r] for r in f.rows],
                                  [[M.canon(v) for v in r] for r in o.rows], f'{p} {f.name}')
-                self.assertEqual(sorted(f.merges), sorted(o.merges), f'{p} {f.name}')
                 ff = [[x for x, v in zip(fr, vr) if v is not None] for fr, vr in zip(f.formats, f.rows)]
                 of = [[x for x, v in zip(orow, vr) if v is not None] for orow, vr in zip(o.formats, o.rows)]
                 self.assertEqual(ff, of, f'{p} {f.name} formats')
@@ -380,13 +379,42 @@ class EngineTests(unittest.TestCase):
         sheets = M._fast_read_ooxml(out_p)
         self.assertEqual(sheets[0].rows[1][1], 'line1\rline2 a_x000D_b')
 
+    def test_default_merge_writes_one_sheet(self):
+        a = self.path('a.xlsx')
+        make_salary_book(a)
+        result, _ = M.merge_files([(a, 'a.xlsx')], self.out)
+        self.assertIsNone(result.verification)
+        wb = load_workbook(self.out, read_only=True)
+        self.assertEqual(wb.sheetnames, ['Merged_Data'])
+        wb.close()
+
+    def test_formatted_empty_rows_are_not_stored(self):
+        # Real files often have formatting down to row 1,048,576
+        import zipfile
+        base = self.path('base.xlsx')
+        make_second_book(base)
+        heavy = self.path('heavy.xlsx')
+        src = zipfile.ZipFile(base)
+        with zipfile.ZipFile(heavy, 'w', zipfile.ZIP_DEFLATED) as dst:
+            for item in src.infolist():
+                data = src.read(item.filename)
+                if item.filename.startswith('xl/worksheets/sheet'):
+                    empty = ''.join(f'<row r="{n}" s="1" customFormat="1"/>' for n in range(10, 1048577))
+                    data = data.replace(b'</sheetData>', empty.encode() + b'</sheetData>')
+                dst.writestr(item.filename, data)
+        src.close()
+        sheets, _ = M.read_file(heavy, 'heavy.xlsx')
+        self.assertEqual(len(sheets[0].rows), 3)
+        result, _ = M.merge_files([(heavy, 'heavy.xlsx')], self.out)
+        self.assertEqual(len(result.rows), 2)
+
     def test_unreadable_file_is_reported_not_silently_skipped(self):
         bad = self.path('bad.xlsx')
         with open(bad, 'wb') as fh:
             fh.write(b'PK\x03\x04 this is not really a zip')
         a = self.path('a.xlsx')
         make_salary_book(a)
-        result, errors = M.merge_files([(a, 'a.xlsx'), (bad, 'bad.xlsx')], self.out)
+        result, errors = M.merge_files([(a, 'a.xlsx'), (bad, 'bad.xlsx')], self.out, with_report=True)
         self.assertEqual(len(errors), 1)
         self.assertEqual(errors[0]['file'], 'bad.xlsx')
         self.assertTrue(result.rows)
@@ -399,7 +427,7 @@ class EngineTests(unittest.TestCase):
         for i in range(20000):
             ws.append([f'{i:06d}', f'Name {i}', i * 1.25, dt.datetime(2024, 1, 1) + dt.timedelta(days=i % 365)])
         wb.save(p)
-        result, _ = M.merge_files([(p, 'big.xlsx'), (p, 'big2.xlsx')], self.out)
+        result, _ = M.merge_files([(p, 'big.xlsx'), (p, 'big2.xlsx')], self.out, with_report=True)
         self.assertEqual(len(result.rows), 40000)
         self.assertTrue(result.verification['passed'])
         self.assertTrue(result.verification['file_check']['passed'])

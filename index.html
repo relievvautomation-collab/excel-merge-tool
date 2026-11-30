@@ -14,8 +14,8 @@
  
     <!-- Primary SEO --> 
     <title>Excel Sheet Consolidator | Professional Data Consolidation</title>
-    <meta name="description" content="Free online Excel Sheet Consolidator. Merge multiple Excel files (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv) into one file. Every merge is verified: rows, cells and column totals are checked against your files. Leading zeros, dates and blanks are kept exactly.">
-    <meta name="keywords" content="Excel sheet consolidator, merge Excel files online, combine Excel sheets, merge xlsb files, merge xls files, merge csv files, accurate Excel merge, Excel file merger, consolidate Excel data, merge xlsx files, Excel sheet merger free, combine multiple Excel files, MIS report merger, Excel data consolidation tool">
+    <meta name="description" content="Free online Excel Sheet Consolidator. Merge multiple Excel files (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv) into one sheet in seconds. Leading zeros, dates, blanks and symbols are kept exactly. Free, no signup.">
+    <meta name="keywords" content="Excel sheet consolidator, merge Excel files online, combine Excel sheets, merge xlsb files, merge xls files, merge csv files, Excel file merger, consolidate Excel data, merge xlsx files, Excel sheet merger free, combine multiple Excel files, MIS report merger, Excel data consolidation tool">
     <meta name="author" content="Relievv Automation">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://excel-sheet.relievv.in/">
@@ -23,7 +23,7 @@
     <!-- Open Graph (Facebook, LinkedIn, WhatsApp) -->
     <meta property="og:type" content="website">
     <meta property="og:title" content="Excel Sheet Consolidator – Merge Multiple Excel Files Online Free | Relievv">
-    <meta property="og:description" content="Merge multiple Excel files (.xlsx, .xlsb, .xls, .ods, .csv) into one file, with a built-in accuracy check of every row, cell and total. Free, no signup required.">
+    <meta property="og:description" content="Merge multiple Excel files (.xlsx, .xlsb, .xls, .ods, .csv) into one sheet. Leading zeros, dates and blanks kept exactly. Free, no signup required.">
     <meta property="og:url" content="https://excel-sheet.relievv.in/">
     <meta property="og:site_name" content="Relievv Automation">
     <!-- <meta property="og:image" content="https://relievv.in/images/og-excel-consolidator.png"> -->
@@ -34,7 +34,7 @@
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Excel Sheet Consolidator – Merge Multiple Excel Files Free">
-    <meta name="twitter:description" content="Free online tool to merge multiple Excel files into one, with every row, cell and total verified. Supports .xlsx, .xlsb, .xls, .ods and .csv. No signup needed.">
+    <meta name="twitter:description" content="Free online tool to merge multiple Excel files into one sheet. Supports .xlsx, .xlsb, .xls, .ods and .csv. No signup needed.">
     <!-- <meta name="twitter:image" content="https://relievv.in/images/og-excel-consolidator.png"> -->
     <meta name="twitter:site" content="@relievv">
  
@@ -50,7 +50,7 @@
       "@type": "WebApplication",
       "name": "Excel Sheet Consolidator",
       "url": "https://excel-sheet.relievv.in/",
-      "description": "Merge multiple Excel files (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv) into a single consolidated file. Every merge is verified row by row, cell by cell and by column totals.",
+      "description": "Merge multiple Excel files (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv) into a single consolidated sheet, keeping values exactly as they are.",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "All",
       "browserRequirements": "Requires JavaScript. Chrome 80+, Firefox 75+, Safari 14+, Edge 80+",
@@ -66,8 +66,7 @@
       },
       "featureList": [
         "Merge multiple Excel files into one",
-        "Built-in accuracy check of every row, cell and column total",
-        "Verification sheet included in the merged file",
+        "All sheets of all files combined into one tab",
         "Supports .xlsx, .xlsm, .xlsb, .xls, .xltx, .ods, .xml, .csv, .tsv and .txt",
         "Keeps leading zeros, dates, blanks and special characters exactly",
         "Automatic header detection, including title rows and two-row grouped headers",
@@ -133,10 +132,10 @@
         },
         {
           "@type": "Question",
-          "name": "How do I know the merged file is correct?",
+          "name": "Are leading zeros, dates and blank cells kept?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Every merge is checked automatically: the number of rows, every non-empty cell and the total of every numeric column are compared with your original files, and the saved file is re-opened and compared again. The results are shown on screen and included as a Verification sheet in the downloaded file."
+            "text": "Yes. Values are copied exactly as they are in your files: codes such as 00123 keep their leading zeros, dates stay real Excel dates, blank cells stay blank, and headers keep symbols such as ₹ and %."
           }
         },
         {
@@ -250,12 +249,12 @@
                 </div>
                 <div class="logo-text">
                     <h1>Excel Sheet Consolidator</h1>
-                    <p class="mb-0">Merge Excel files with a built-in accuracy check: every row, cell and total verified</p>
+                    <p class="mb-0">Combine all your Excel files and sheets into one tab, with values kept exactly as they are</p>
                 </div>
             </div>
             <div style="display: flex; align-items: center; gap: 1.5rem;">
                 <div class="header-badge">
-                    <i class="fas fa-shield-halved"></i> Verified Accurate Merge
+                    <i class="fas fa-bolt"></i> Free &amp; Fast
                 </div>
             </div>
         </div>
@@ -362,9 +361,6 @@
             </div>
         </div>
 
-        <!-- Accuracy Report (filled after a merge) -->
-        <section class="info-panel verification-section" id="verificationSection" style="display: none;"></section>
-
         <!-- Preview Section -->
         <section class="preview-section">
             <div class="preview-header">
@@ -407,7 +403,7 @@
         <section class="info-panel">
             <div class="info-tabs">
                 <button class="info-tab active" data-tab="features">Key Features</button>
-                <button class="info-tab" data-tab="accuracy">Accuracy Checks</button>
+                <button class="info-tab" data-tab="accuracy">Data Handling</button>
                 <button class="info-tab" data-tab="notes">Important Notes</button>
             </div>
             <div class="tab-content">
@@ -427,16 +423,10 @@
                     <ul class="info-list ps-0">
                         <li><strong>Exact values:</strong> text stays text (codes like 00123 keep their zeros), numbers stay numbers, dates stay real dates, blank cells stay blank</li>
                         <li><strong>Headers kept as written:</strong> symbols like ₹, %, #, &amp; and @ are not removed</li>
-                        <li><strong>Row check:</strong> rows in your files = rows in the merged file, for every sheet</li>
-                        <li><strong>Cell check:</strong> every non-empty cell is matched to the same row and column in the output</li>
-                        <li><strong>Totals check:</strong> the total of every numeric column matches your files</li>
-                        <li><strong>File check:</strong> the saved file is re-opened and compared cell by cell before you can download it</li>
-                        <li><strong>Nothing hidden:</strong> any row left out (blank rows, repeated header rows, optional Total rows) is counted and explained</li>
+                        <li><strong>Number formats kept:</strong> percentages, currency and date formats come across from your files</li>
+                        <li><strong>Text stays text:</strong> a value that starts with "=" is not turned into a formula</li>
+                        <li><strong>Clean output:</strong> blank rows and repeated header rows are left out; everything else is copied</li>
                     </ul>
-                    <div class="disclaimer-box">
-                        <h4><i class="fas fa-shield-halved"></i> Proof inside your file</h4>
-                        <p>Every merged file includes a "Verification" sheet listing the rows, cells and column totals that were checked, so you can show the merge is complete.</p>
-                    </div>
                 </div>
                 <div class="tab-pane" id="notes-tab">
                     <ul class="info-list ps-0">
@@ -444,7 +434,7 @@
                         <li>Formulas are copied as their calculated values. If a formula has no saved result, you will be told so</li>
                         <li>Cell colours and other formatting are not copied; number and date formats are kept</li>
                         <li>Password-protected files cannot be read; remove the password first</li>
-                        <li>If a sheet contains several separate tables, check the Accuracy Report to confirm the header row found</li>
+                        <li>If a sheet contains several separate tables, check the preview to confirm the columns look right</li>
                         <li>Merged files are deleted from our server after one hour; your original files are never changed</li>
                     </ul>
                 </div>
@@ -468,7 +458,7 @@
                     </div>
                     <div class="faq-item">
                         <h3>3. How does the tool handle different or multi-row headers?</h3>
-                        <p>The tool finds the real header row automatically, even when there are title rows above it. Two-row grouped headers (for example "January" spanning "Qty" and "Amount") become "January - Qty" and "January - Amount". The Accuracy Report shows which row was used as the header for every sheet.</p>
+                        <p>The tool finds the real header row automatically, even when there are title rows above it. Two-row grouped headers (for example "January" spanning "Qty" and "Amount") become "January - Qty" and "January - Amount".</p>
                     </div>
                     <div class="faq-item">
                         <h3>4. Will the original data in my Excel files be changed?</h3>
@@ -480,11 +470,11 @@
                     </div>
                     <div class="faq-item">
                         <h3>6. Is this tool suitable for large or professional datasets?</h3>
-                        <p>Yes. The tool is built for real-world business data, including multi-sheet files, varying formats, and uploads up to 100MB. Every merge is verified, and the Verification sheet in the output documents the checks.</p>
+                        <p>Yes. The tool is built for real-world business data, including multi-sheet files, varying formats, and uploads up to 100MB.</p>
                     </div>
                     <div class="faq-item">
-                        <h3>7. How do I know the merged file is correct?</h3>
-                        <p>Every merge is checked automatically. The number of rows, every non-empty cell and the total of every numeric column are compared with your original files, and the saved file is re-opened and compared again before you can download it. The results appear in the Accuracy Report on screen and in a "Verification" sheet inside the downloaded file.</p>
+                        <h3>7. Are leading zeros, dates and blank cells kept?</h3>
+                        <p>Yes. Values are copied exactly as they are in your files: codes such as 00123 keep their leading zeros, dates stay real Excel dates, blank cells stay blank, and headers keep symbols such as ₹ and %.</p>
                     </div>
                     <div class="faq-item">
                         <h3>8. Which file formats are supported?</h3>
@@ -516,7 +506,7 @@
     <footer class="main-footer">
         <div class="footer-content">
             <div class="copyright">
-                © <script>document.write(new Date().getFullYear());</script> Relievv Automation •  Excel Sheet Consolidator • Version 4 • verified merge
+                © <script>document.write(new Date().getFullYear());</script> Relievv Automation •  Excel Sheet Consolidator • Version 4
             </div>
             <div class="footer-links">
                 <a href="https://relievv.in/contact" target="_blank"><i class="fas fa-question-circle"></i> Help</a>
@@ -562,7 +552,10 @@
                 </div>
             </div>
             
-            <div class="disclaimer-box" id="modalVerification"></div>
+            <div class="disclaimer-box">
+                <h4><i class="fas fa-shield-alt"></i> Data Safety</h4>
+                <p>All sheets are combined into one tab. Your original files are not changed, and the merged file is deleted from our server after one hour.</p>
+            </div>
             
             <div style="margin-top: 2rem; display: flex; gap: 1rem; justify-content: center;">
                 <button class="btn btn-success" id="confirmDownload">

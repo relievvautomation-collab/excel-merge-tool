@@ -194,19 +194,6 @@ def merge_files():
             message += ' ' + ' '.join(f'{e["file"]}: {e["error"]}' for e in file_errors)
         return jsonify({'error': message, 'success': False, 'file_errors': file_errors}), 400
 
-    verification = result.verification
-    if verification['file_check'] and not verification['file_check']['passed']:
-        # Never offer a file that did not survive the re-read check.
-        try:
-            os.remove(output_path)
-        except OSError:
-            pass
-        return jsonify({
-            'error': 'The merged file failed its final check and was not offered for download: '
-                     + verification['file_check']['message'],
-            'success': False,
-        }), 500
-
     stats = {
         'tables': len(result.tables),
         'rows': len(result.rows),
@@ -233,11 +220,7 @@ def merge_files():
         'preview': build_preview(result),
         'stats': stats,
         'sheet_info': build_sheet_info(result),
-        'verification': verification,
-        'warnings': result.warnings,
-        'suggestions': result.suggestions,
         'file_errors': file_errors,
-        'options': options,
     })
 
 

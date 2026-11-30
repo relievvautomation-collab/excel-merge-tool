@@ -6,7 +6,6 @@
 let selectedFiles = [];
 let mergeResult = null;      // full JSON response of the last merge
 let sessionId = null;
-let columnMap = {};          // { "Emp Name": "Employee Name" } chosen by the user
 let userData = { totalSheetsMerged: 0, todaySheetsMerged: 0 };
 
 let mergeStartTime = null;
@@ -42,7 +41,6 @@ const closeModalBtn = $('closeModalBtn');
 const confirmDownload = $('confirmDownload');
 const optSourceColumns = $('optSourceColumns');
 const optExcludeTotals = $('optExcludeTotals');
-const verificationSection = $('verificationSection');
 const totalSheetsCounter = $('totalSheetsCounter');
 const todaySheetsCounter = $('todaySheetsCounter');
 const currentDate = $('currentDate');
@@ -164,19 +162,6 @@ function setupEventListeners() {
         });
     });
 
-    verificationSection.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-combine-from]');
-        if (btn) {
-            columnMap[btn.getAttribute('data-combine-from')] = btn.getAttribute('data-combine-to');
-            mergeFiles();
-            return;
-        }
-        const undo = e.target.closest('[data-uncombine]');
-        if (undo) {
-            delete columnMap[undo.getAttribute('data-uncombine')];
-            mergeFiles();
-        }
-    });
 }
 
 function switchTab(tabId) {
@@ -208,7 +193,6 @@ function handleFiles(files) {
 
     updateFileCount();
     clearResult();
-    columnMap = {};
     mergeBtn.disabled = selectedFiles.length === 0;
     sheetSelect.innerHTML = '<option value="all">Consolidated View (All Sheets)</option>';
     previewInfo.textContent = selectedFiles.length + ' file(s) selected. Click "Merge Files" to process.';
@@ -239,12 +223,12 @@ function handleFiles(files) {
             </div>
             <div class="selected-files-list">${items || '<p>No supported files selected.</p>'}</div>
             <div class="ready-box">
-                <i class="fas fa-shield-check fa-shield-halved"></i>
+                <i class="fas fa-info-circle"></i>
                 <div>
-                    <div class="ready-title">Ready to merge, with an accuracy check</div>
+                    <div class="ready-title">Ready to merge</div>
+                    <div>• All sheets of all files are combined into one tab</div>
                     <div>• Values copied exactly: leading zeros, dates, blanks and symbols kept</div>
-                    <div>• Every row, cell and column total is checked against your files</div>
-                    <div>• A "Verification" sheet is added to the merged file as proof</div>
+                    <div>• Columns with the same name are lined up automatically</div>
                 </div>
             </div>
         </td></tr>`;
@@ -264,7 +248,7 @@ async function mergeFiles() {
         return;
     }
     mergeStartTime = Date.now();
-    mergeBtn.innerHTML = '<div class="loading"></div> Merging & checking...';
+    mergeBtn.innerHTML = '<div class="loading"></div> Merging...';
     mergeBtn.disabled = true;
     downloadBtn.disabled = true;
     progressBar.style.display = 'block';
@@ -276,7 +260,6 @@ async function mergeFiles() {
         selectedFiles.forEach((file) => formData.append('files', file));
         formData.append('add_source_columns', optSourceColumns.checked ? '1' : '0');
         formData.append('exclude_total_rows', optExcludeTotals.checked ? '1' : '0');
-        formData.append('column_map', JSON.stringify(columnMap));
 
         progressFill.style.width = '30%';
         const response = await fetch(API_BASE_URL + '/merge', { method: 'POST', body: formData });
@@ -304,17 +287,15 @@ async function mergeFiles() {
 
         updateSheetDropdown();
         updatePreview('all');
-        renderVerification();
         downloadBtn.disabled = false;
 
         const seconds = ((mergeEndTime - mergeStartTime) / 1000).toFixed(2);
-        if (result.verification.passed) {
-            showNotification(`Merged ${fmtInt(result.stats.rows)} rows from ${result.stats.tables} sheet(s) in ${seconds}s. All accuracy checks passed.`, 'success');
+        const skipped = result.file_errors || [];
+        if (skipped.length) {
+            showNotification(`Merged ${fmtInt(result.stats.rows)} rows. Could not read: `
+                + skipped.map((e) => `${e.file} (${e.error})`).join('; '), 'error');
         } else {
-            showNotification('Merged, but some accuracy checks did not match. Please review the Accuracy Report.', 'error');
-        }
-        if (result.file_errors && result.file_errors.length) {
-            showNotification(`${result.file_errors.length} file(s) could not be read. See the Accuracy Report.`, 'error');
+            showNotification(`Merged ${fmtInt(result.stats.rows)} rows from ${result.stats.tables} sheet(s) in ${seconds}s.`, 'success');
         }
     } catch (error) {
         console.error('Error merging files:', error);
@@ -391,114 +372,6 @@ function updatePreview(view) {
 }
 
 // --------------------------------------------------------------------------
-// Accuracy report
-// --------------------------------------------------------------------------
-function renderVerification() {
-    const v = mergeResult.verification;
-    const passed = v.passed;
-    const fileCheck = v.file_check || { passed: false, message: '' };
-
-    const banner = passed
-        ? `<div class="verify-banner pass">
-               <i class="fas fa-circle-check"></i>
-               <div>
-                   <div class="verify-title">All accuracy checks passed</div>
-                   <div>${fmtInt(v.output_rows)} rows and ${fmtInt(v.cells_checked)} cells were matched against your files. ${escapeHtml(fileCheck.message || '')}</div>
-               </div>
-           </div>`
-        : `<div class="verify-banner fail">
-               <i class="fas fa-triangle-exclamation"></i>
-               <div>
-                   <div class="verify-title">Some checks did not match</div>
-                   <div>Please review the rows marked below before using the merged file.</div>
-               </div>
-           </div>`;
-
-    const stat = (label, value) => `<div class="verify-stat"><div class="verify-stat-value">${value}</div><div class="verify-stat-label">${label}</div></div>`;
-    const stats = `<div class="verify-stats">
-        ${stat('Rows in your files', fmtInt(v.source_rows))}
-        ${stat('Rows left out (see reason)', fmtInt(v.excluded_rows))}
-        ${stat('Rows in merged file', fmtInt(v.output_rows))}
-        ${stat('Cells checked', fmtInt(v.cells_checked))}
-        ${stat('Column totals checked', fmtInt(v.columns.length))}
-    </div>`;
-
-    const badge = (ok) => ok
-        ? '<span class="badge-ok"><i class="fas fa-check"></i> Match</span>'
-        : '<span class="badge-fail"><i class="fas fa-xmark"></i> Mismatch</span>';
-
-    const sourceRows = v.sources.map((s) => {
-        const reasons = Object.entries(s.excluded_detail || {}).map(([r, n]) => `${n} ${escapeHtml(r)}`).join(', ');
-        return `<tr>
-            <td>${escapeHtml(s.file)}</td>
-            <td>${escapeHtml(s.sheet)}</td>
-            <td>${s.header_row ? 'Row ' + s.header_row + (s.header_rows > 1 ? '-' + (s.header_row + 1) : '') : '-'}</td>
-            <td class="num">${fmtInt(s.source_rows)}</td>
-            <td class="num" title="${reasons}">${fmtInt(s.excluded_rows)}${reasons ? `<div class="muted">${reasons}</div>` : ''}</td>
-            <td class="num">${fmtInt(s.output_rows)}</td>
-            <td>${badge(s.ok)}</td>
-        </tr>`;
-    }).join('');
-
-    const columnRows = v.columns.map((c) => `<tr>
-        <td>${escapeHtml(c.column)}</td>
-        <td class="num">${fmtNumber(c.source_total)}</td>
-        <td class="num">${fmtNumber(c.output_total)}</td>
-        <td class="num">${fmtNumber(c.difference)}</td>
-        <td>${badge(c.ok)}</td>
-    </tr>`).join('');
-
-    let suggestions = '';
-    const sugg = mergeResult.suggestions || [];
-    const combined = Object.entries(columnMap);
-    if (sugg.length || combined.length) {
-        suggestions = `<div class="verify-block">
-            <h4><i class="fas fa-code-merge"></i> Similar column names</h4>
-            <p class="muted">These columns have different names but may hold the same information. They are kept separate unless you choose to combine them.</p>
-            ${sugg.map((s) => `<div class="suggestion">
-                <span><strong>${escapeHtml(s.from)}</strong> &rarr; <strong>${escapeHtml(s.to)}</strong> <span class="muted">(${escapeHtml(s.reason)})</span></span>
-                <button class="btn btn-secondary btn-sm" data-combine-from="${escapeHtml(s.from)}" data-combine-to="${escapeHtml(s.to)}">Combine into "${escapeHtml(s.to)}"</button>
-            </div>`).join('')}
-            ${combined.map(([from, to]) => `<div class="suggestion combined">
-                <span><i class="fas fa-check"></i> <strong>${escapeHtml(from)}</strong> combined into <strong>${escapeHtml(to)}</strong></span>
-                <button class="btn btn-secondary btn-sm" data-uncombine="${escapeHtml(from)}">Undo</button>
-            </div>`).join('')}
-        </div>`;
-    }
-
-    const notes = (mergeResult.warnings || []).map((w) => `<li>${escapeHtml(w)}</li>`).join('');
-    const errors = (mergeResult.file_errors || []).map((e) => `<li><strong>${escapeHtml(e.file)}:</strong> ${escapeHtml(e.error)}</li>`).join('');
-
-    verificationSection.innerHTML = `
-        <div class="section-header">
-            <h2><i class="fas fa-shield-halved"></i> Accuracy Report</h2>
-        </div>
-        <div class="verify-body">
-            ${banner}
-            ${stats}
-            ${errors ? `<div class="verify-block error-block"><h4><i class="fas fa-file-circle-xmark"></i> Files that could not be read (not included)</h4><ul>${errors}</ul></div>` : ''}
-            ${suggestions}
-            <div class="verify-block">
-                <h4><i class="fas fa-table-list"></i> Rows per sheet</h4>
-                <div class="verify-table-wrap"><table class="verify-table">
-                    <thead><tr><th>File</th><th>Sheet</th><th>Header found at</th><th>Rows in file</th><th>Left out</th><th>Rows merged</th><th>Result</th></tr></thead>
-                    <tbody>${sourceRows}</tbody>
-                </table></div>
-            </div>
-            <div class="verify-block">
-                <h4><i class="fas fa-calculator"></i> Column totals</h4>
-                ${columnRows ? `<div class="verify-table-wrap"><table class="verify-table">
-                    <thead><tr><th>Column</th><th>Total in your files</th><th>Total in merged file</th><th>Difference</th><th>Result</th></tr></thead>
-                    <tbody>${columnRows}</tbody>
-                </table></div>` : '<p class="muted">No columns with numbers were found.</p>'}
-            </div>
-            ${notes ? `<div class="verify-block warn-block"><h4><i class="fas fa-circle-info"></i> Please note</h4><ul>${notes}</ul></div>` : ''}
-            <p class="muted verify-foot">The same report is included as a "Verification" sheet inside the downloaded file.</p>
-        </div>`;
-    verificationSection.style.display = 'block';
-}
-
-// --------------------------------------------------------------------------
 // Download
 // --------------------------------------------------------------------------
 function showDownloadModal() {
@@ -515,15 +388,6 @@ function showDownloadModal() {
         ? ((mergeEndTime - mergeStartTime) / 1000).toFixed(2) + 's' : '-';
     const sizeKB = actualFileSizeKB || stats.file_size_kb;
     $('modalFileSize').textContent = sizeKB ? formatSize(Math.max(sizeKB, 1)) : '-';
-
-    const v = mergeResult.verification;
-    const box = $('modalVerification');
-    box.className = 'disclaimer-box ' + (v.passed ? 'verify-ok' : 'verify-bad');
-    box.innerHTML = v.passed
-        ? `<h4><i class="fas fa-circle-check"></i> Accuracy verified</h4>
-           <p>${fmtInt(v.output_rows)} rows and ${fmtInt(v.cells_checked)} cells match your files, and all ${v.columns.length} column totals agree. The file also contains a "Verification" sheet with the full report.</p>`
-        : `<h4><i class="fas fa-triangle-exclamation"></i> Please review before use</h4>
-           <p>Some accuracy checks did not match. The "Verification" sheet in the file shows exactly which ones.</p>`;
     reportModal.style.display = 'flex';
 }
 
@@ -584,13 +448,10 @@ function clearResult() {
     summaryRowCount.textContent = '0';
     summaryColumnCount.textContent = '0';
     downloadBtn.disabled = true;
-    verificationSection.style.display = 'none';
-    verificationSection.innerHTML = '';
 }
 
 function resetTool(silent) {
     selectedFiles = [];
-    columnMap = {};
     clearResult();
     updateFileCount();
     mergeBtn.disabled = true;

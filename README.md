@@ -1,7 +1,7 @@
 # Excel Sheet Consolidator
 
-Free online tool that merges many spreadsheet files into one Excel sheet, and
-**verifies every merge** before the file can be downloaded.
+Free online tool that merges many spreadsheet files, and all their sheets,
+into **one Excel tab**.
 
 ## Supported files
 
@@ -23,20 +23,11 @@ The format is detected from the file's content, not only its name.
   with `=` is not turned into a formula.
 - Headers keep every character (`Amount (₹)`, `Growth %`, ...).
 - Columns are matched by name, ignoring only case, extra spaces and underscores.
-  Similar names (`Emp Name` / `Employee Name`) are *suggested*, never merged
-  silently. The user can combine them with one click.
-- Nothing is dropped silently. Blank rows, repeated header rows and (optionally)
-  `Total` rows are counted and listed in the report.
-
-## Verification (every merge)
-
-1. Rows in each source sheet = rows in the merged file (after the listed exclusions).
-2. Every non-empty source cell is found in the same row and under the same column.
-3. The total of every numeric column matches the source total.
-4. The saved `.xlsx` is re-opened with an independent reader and compared cell by
-   cell. If this fails, the file is not offered for download.
-
-The results are shown on screen and written to a **Verification** sheet in the output.
+  The column order follows the first file.
+- Blank rows and repeated header rows are left out; `Total` rows can optionally
+  be left out too.
+- Formatting applied to empty rows (down to row 1,048,576) is ignored, so such
+  files stay fast and light.
 
 ## Run locally
 
@@ -46,6 +37,10 @@ python app.py            # http://localhost:10000
 ```
 
 ## Tests
+
+The website merges without extra checks to stay fast. The test suite runs the
+same merge with `with_report=True`, which checks every row, cell and numeric
+column total against the source files, to prove the merge is exact.
 
 ```bash
 python -m unittest discover -s tests -v
