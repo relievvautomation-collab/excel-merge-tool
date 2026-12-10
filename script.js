@@ -415,7 +415,8 @@ function updatePreview(viewType, sheetKey = null) {
         // Show all rows
         rowsToDisplay = allDataRows;
         displayInfo = 'Consolidated view of all sheets (' + Object.keys(sheetInfo).length + ' sheets)';
-        totalRowsInView = allDataRows.length;
+        // The preview only receives the first rows; use the real merged total
+        totalRowsInView = (processingStats && processingStats.rows) || allDataRows.length;
     } else if (viewType === 'sheet' && sheetKey && sheetInfo[sheetKey]) {
         // Show only rows from specific sheet
         const sheet = sheetInfo[sheetKey];
@@ -526,7 +527,7 @@ function updatePreview(viewType, sheetKey = null) {
     previewBody.innerHTML = bodyHTML;
     
     previewInfo.textContent = displayInfo;
-    previewCount.textContent = 'Showing ' + Math.min(50, totalRowsInView) + ' of ' + totalRowsInView + ' total rows';
+    previewCount.textContent = 'Showing ' + Math.min(50, rowsToShow.length) + ' of ' + totalRowsInView + ' total rows';
 }
 
 function showSourceColumnsOnly() {
@@ -536,7 +537,7 @@ function showSourceColumnsOnly() {
     
     const headers = mergedData.consolidated[0];
     const rows = mergedData.consolidated.slice(1, 51);
-    const totalRows = mergedData.consolidated.length - 1;
+    const totalRows = (processingStats && processingStats.rows) || (mergedData.consolidated.length - 1);
     
     // Filter to only source columns
     const sourceHeaders = headers.filter(h => h === 'Source_File' || h === 'Source_Sheet');

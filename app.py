@@ -1078,7 +1078,19 @@ def merge_files():
             preview_data = []
             preview_data.append(consolidated_df.columns.tolist())
             
+            # First 100 rows for the consolidated view, plus the first 50 rows of
+            # every sheet so the per-sheet view also has rows to show
             preview_rows = consolidated_df.head(100)
+            if 'Source_File' in consolidated_df.columns and 'Source_Sheet' in consolidated_df.columns:
+                try:
+                    per_sheet = consolidated_df.groupby(
+                        ['Source_File', 'Source_Sheet'], sort=False).head(50)
+                    extra_index = per_sheet.index.difference(preview_rows.index)[:5000]
+                    if len(extra_index):
+                        preview_rows = consolidated_df.loc[
+                            preview_rows.index.append(extra_index).sort_values()]
+                except Exception as e:
+                    print(f"Per-sheet preview skipped: {str(e)[:100]}")
             for _, row in preview_rows.iterrows():
                 row_list = []
                 for val in row.tolist():
