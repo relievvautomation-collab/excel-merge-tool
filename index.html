@@ -14,8 +14,8 @@
  
     <!-- Primary SEO --> 
     <title>Excel Sheet Consolidator | Professional Data Consolidation</title>
-    <meta name="description" content="Free online Excel Sheet Consolidator. Merge multiple Excel files (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv) into one sheet in seconds. Leading zeros, dates, blanks and symbols are kept exactly. Free, no signup.">
-    <meta name="keywords" content="Excel sheet consolidator, merge Excel files online, combine Excel sheets, merge xlsb files, merge xls files, merge csv files, Excel file merger, consolidate Excel data, merge xlsx files, Excel sheet merger free, combine multiple Excel files, MIS report merger, Excel data consolidation tool">
+    <meta name="description" content="Free online Excel Sheet Consolidator tool. Merge multiple Excel files (.xlsx, .xls, .csv) into one consolidated file instantly with parallel processing. Supports multi-row headers, merged cells, and large datasets up to 100MB.">
+    <meta name="keywords" content="Excel sheet consolidator, merge Excel files online, combine Excel sheets, Excel file merger, consolidate Excel data, merge xlsx files, Excel sheet merger free, combine multiple Excel files, MIS report merger, Excel data consolidation tool">
     <meta name="author" content="Relievv Automation">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://excel-sheet.relievv.in/">
@@ -23,7 +23,7 @@
     <!-- Open Graph (Facebook, LinkedIn, WhatsApp) -->
     <meta property="og:type" content="website">
     <meta property="og:title" content="Excel Sheet Consolidator – Merge Multiple Excel Files Online Free | Relievv">
-    <meta property="og:description" content="Merge multiple Excel files (.xlsx, .xlsb, .xls, .ods, .csv) into one sheet. Leading zeros, dates and blanks kept exactly. Free, no signup required.">
+    <meta property="og:description" content="Merge multiple Excel files (.xlsx, .xls, .csv) into one file instantly. Supports parallel processing, multi-row headers, and large datasets. Free, no signup required.">
     <meta property="og:url" content="https://excel-sheet.relievv.in/">
     <meta property="og:site_name" content="Relievv Automation">
     <!-- <meta property="og:image" content="https://relievv.in/images/og-excel-consolidator.png"> -->
@@ -34,7 +34,7 @@
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Excel Sheet Consolidator – Merge Multiple Excel Files Free">
-    <meta name="twitter:description" content="Free online tool to merge multiple Excel files into one sheet. Supports .xlsx, .xlsb, .xls, .ods and .csv. No signup needed.">
+    <meta name="twitter:description" content="Free online tool to merge multiple Excel files into one. Parallel processing, multi-row headers, up to 100MB. No signup needed.">
     <!-- <meta name="twitter:image" content="https://relievv.in/images/og-excel-consolidator.png"> -->
     <meta name="twitter:site" content="@relievv">
  
@@ -50,7 +50,7 @@
       "@type": "WebApplication",
       "name": "Excel Sheet Consolidator",
       "url": "https://excel-sheet.relievv.in/",
-      "description": "Merge multiple Excel files (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv) into a single consolidated sheet, keeping values exactly as they are.",
+      "description": "Merge multiple Excel files (.xlsx, .xls, .csv) into a single consolidated file using parallel processing. Supports multi-row headers, merged cells, and datasets up to 100MB.",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "All",
       "browserRequirements": "Requires JavaScript. Chrome 80+, Firefox 75+, Safari 14+, Edge 80+",
@@ -66,12 +66,13 @@
       },
       "featureList": [
         "Merge multiple Excel files into one",
-        "All sheets of all files combined into one tab",
-        "Supports .xlsx, .xlsm, .xlsb, .xls, .xltx, .ods, .xml, .csv, .tsv and .txt",
-        "Keeps leading zeros, dates, blanks and special characters exactly",
-        "Automatic header detection, including title rows and two-row grouped headers",
-        "Matches columns across files and suggests similar column names",
-        "Processes uploads up to 100MB"
+        "Parallel processing of up to 4 files simultaneously",
+        "Supports .xlsx, .xls, .csv formats",
+        "Advanced multi-row header detection",
+        "Handles merged cells in headers",
+        "Processes files up to 100MB",
+        "Intelligent column matching across sheets",
+        "Blank columns automatically removed"
       ]
     }
     </script>
@@ -103,7 +104,7 @@
           "name": "How does the tool handle multi-row headers?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The tool finds the real header row automatically, skipping title rows above it. Two-row grouped headers (for example January spanning Qty and Amount) are combined into names like January - Qty."
+            "text": "The tool automatically scans the file to identify actual data headers, even if there are title rows, headers spanning multiple rows, or merged cells."
           }
         },
         {
@@ -127,23 +128,7 @@
           "name": "Is this tool suitable for large or professional datasets?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. The tool is built for real-world business data, including multi-sheet files, varying formats, and uploads up to 100MB."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Are leading zeros, dates and blank cells kept?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Yes. Values are copied exactly as they are in your files: codes such as 00123 keep their leading zeros, dates stay real Excel dates, blank cells stay blank, and headers keep symbols such as ₹ and %."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Which file formats are supported?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Excel workbooks (.xlsx, .xlsm), Excel binary workbooks (.xlsb), Excel 97-2003 (.xls), Excel templates (.xltx, .xltm), Excel 2003 XML (.xml), OpenDocument (.ods), and text files (.csv, .tsv, .txt). HTML-based .xls files exported by banks and accounting software are also supported."
+            "text": "Yes. The tool is built for real-world business data, including multi-sheet files, varying formats, and large datasets up to 100MB."
           }
         }
       ]
@@ -184,6 +169,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="bootstrp.min.css">
     <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
 
     <style>
         .container{max-width: 1500px;}
@@ -249,12 +235,12 @@
                 </div>
                 <div class="logo-text">
                     <h1>Excel Sheet Consolidator</h1>
-                    <p class="mb-0">Combine all your Excel files and sheets into one tab, with values kept exactly as they are</p>
+                    <p class="mb-0">Professional Excel consolidation with parallel processing for maximum speed</p>
                 </div>
             </div>
             <div style="display: flex; align-items: center; gap: 1.5rem;">
                 <div class="header-badge">
-                    <i class="fas fa-bolt"></i> Free &amp; Fast
+                    <i class="fas fa-bolt"></i> Parallel Processing
                 </div>
             </div>
         </div>
@@ -277,14 +263,14 @@
                     </div>
                     <h3 class="upload-text">Drag & Drop Excel Files Here</h3>
                     <p class="upload-subtext">
-                        Supports Excel (.xlsx, .xlsm, .xlsb, .xls, .xltx), OpenDocument (.ods), Excel XML and CSV / TSV / TXT files.
+                        Supports .xlsx, .xls, .csv files. Parallel processing merges up to 4 files simultaneously for lightning speed.
                     </p>
                     <button class="upload-button" id="browseButton">
                         <i class="fas fa-folder-open"></i> Browse Files
                     </button>
-                    <input type="file" id="fileInput" multiple accept=".xlsx,.xlsm,.xltx,.xltm,.xlsb,.xls,.xml,.ods,.csv,.tsv,.txt">
+                    <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv">
                     <p class="upload-subtext" style="margin-top: 1.5rem; font-size: 0.9rem;">
-                        <i class="fas fa-shield-halved"></i> Leading zeros, dates, blanks and symbols are kept exactly. Up to 100MB per merge.
+                        <i class="fas fa-bolt"></i> Optimized for large files - processes up to 100MB in seconds
                     </p>
                 </div>
             </div>
@@ -307,7 +293,7 @@
                 </div>
                 <div class="card-content">
                     <div class="card-value" id="summarySheetCount">0</div>
-                    <div class="card-label">Sheets Merged</div>
+                    <div class="card-label">Tables Detected</div>
                 </div>
             </div>
             <div class="summary-card">
@@ -329,21 +315,6 @@
                 </div>
             </div>
         </div>
-
-        <!-- Merge Options -->
-        <section class="options-section">
-            <div class="options-title"><i class="fas fa-sliders"></i> Merge options</div>
-            <label class="option-item">
-                <input type="checkbox" id="optSourceColumns" checked>
-                <span><strong>Add Source_File and Source_Sheet columns</strong>
-                    <small>Shows which file and sheet each row came from.</small></span>
-            </label>
-            <label class="option-item">
-                <input type="checkbox" id="optExcludeTotals">
-                <span><strong>Leave out "Total" rows</strong>
-                    <small>Rows starting with Total, Sub Total or Grand Total are not copied, so they are not counted twice.</small></span>
-            </label>
-        </section>
 
         <!-- Control Buttons -->
         <div class="controls-section">
@@ -403,39 +374,46 @@
         <section class="info-panel">
             <div class="info-tabs">
                 <button class="info-tab active" data-tab="features">Key Features</button>
-                <button class="info-tab" data-tab="accuracy">Data Handling</button>
+                <button class="info-tab" data-tab="performance">Performance</button>
                 <button class="info-tab" data-tab="notes">Important Notes</button>
             </div>
             <div class="tab-content">
                 <div class="tab-pane active" id="features-tab">
                     <ul class="info-list ps-0">
-                        <li>Merge any number of files and sheets into one Excel sheet</li>
-                        <li>Supports .xlsx, .xlsm, .xlsb (Excel binary), .xls, .xltx/.xltm, .ods, Excel 2003 XML, .csv, .tsv and .txt</li>
-                        <li>Also reads "fake .xls" files (HTML or XML) exported by banks, Tally and other software</li>
-                        <li>Finds the real header row automatically and skips title rows above it</li>
-                        <li>Two-row grouped headers become clear names such as "January - Qty"</li>
-                        <li>Columns are matched by name (ignoring case and extra spaces) and keep the order of your first file</li>
-                        <li>Similar names such as "Emp Name" and "Employee Name" are suggested, and you decide whether to combine them</li>
-                        <li>Optional Source_File and Source_Sheet columns show where every row came from</li>
+                        <li>Advanced multi-row header detection (supports merged cells in headers)</li>
+                        <li>Preserves original column positioning and alignment exactly as in input files</li>
+                        <li>Intelligent column matching across multiple sheets</li>
+                        <li>Merged header cells in input files remain merged in output</li>
+                        <li>Missing values under any column are filled with zero for consistency</li>
+                        <li>Dark blue headers only - no background colors in data rows</li>
+                        <li>Blank columns are automatically removed from output</li>
+                        <li>The preview reflects the exact structure of the final merged Excel file</li>
                     </ul>
                 </div>
-                <div class="tab-pane" id="accuracy-tab">
+                <div class="tab-pane" id="performance-tab">
                     <ul class="info-list ps-0">
-                        <li><strong>Exact values:</strong> text stays text (codes like 00123 keep their zeros), numbers stay numbers, dates stay real dates, blank cells stay blank</li>
-                        <li><strong>Headers kept as written:</strong> symbols like ₹, %, #, &amp; and @ are not removed</li>
-                        <li><strong>Number formats kept:</strong> percentages, currency and date formats come across from your files</li>
-                        <li><strong>Text stays text:</strong> a value that starts with "=" is not turned into a formula</li>
-                        <li><strong>Clean output:</strong> blank rows and repeated header rows are left out; everything else is copied</li>
+                        <li><strong>Parallel Processing:</strong> Processes up to 4 files simultaneously</li>
+                        <li><strong>Optimized Algorithms:</strong> Uses pandas for fast data handling</li>
+                        <li><strong>Memory Efficient:</strong> Processes files in chunks to handle large datasets</li>
+                        <li><strong>Fast Merging:</strong> Optimized merge algorithms for speed</li>
+                        <li><strong>Real-time Processing:</strong> Shows progress during file processing</li>
+                        <li><strong>Background Cleanup:</strong> Automatically cleans up temporary files</li>
                     </ul>
+                    <div class="disclaimer-box">
+                        <h4><i class="fas fa-bolt"></i> Performance Tips</h4>
+                        <p>For best performance: 1) Keep files under 10MB each, 2) Limit to 20 files per batch, 3) Close other applications during large merges.</p>
+                    </div>
                 </div>
                 <div class="tab-pane" id="notes-tab">
                     <ul class="info-list ps-0">
-                        <li>Up to 100MB of files can be merged at a time; split larger batches into smaller groups</li>
-                        <li>Formulas are copied as their calculated values. If a formula has no saved result, you will be told so</li>
-                        <li>Cell colours and other formatting are not copied; number and date formats are kept</li>
-                        <li>Password-protected files cannot be read; remove the password first</li>
-                        <li>If a sheet contains several separate tables, check the preview to confirm the columns look right</li>
-                        <li>Merged files are deleted from our server after one hour; your original files are never changed</li>
+                        <li>For best results, ensure your Excel files have consistent header structures</li>
+                        <li>The tool can handle up to 100MB of Excel data per batch</li>
+                        <li>Complex formatting and formulas may not be preserved in the merged output</li>
+                        <li>Large files may take longer to process - please be patient</li>
+                        <li>If you encounter issues, try splitting very large files into smaller ones</li>
+                        <li>Always verify the merged data matches your expectations before use</li>
+                        <li>Keep a backup of your original files before processing</li>
+                        <li>Multi-row headers are fully supported and preserved</li>
                     </ul>
                 </div>
             </div>
@@ -454,11 +432,15 @@
                     </div>
                     <div class="faq-item">
                         <h3>2. Do all Excel files need to have the same columns or format?</h3>
-                        <p>No. Files do not need to follow the same format. Columns with the same name are matched even if their order, upper/lower case or spacing differs. Columns with different names (for example "Emp Name" and "Employee Name") are kept separate, and the tool suggests combining them so you stay in control.</p>
+                        <p>No. Files do not need to follow the same format. The tool intelligently detects headers, aligns similar columns, and merges data logically. However, extremely unstructured files may require manual review after merging.</p>
                     </div>
                     <div class="faq-item">
                         <h3>3. How does the tool handle different or multi-row headers?</h3>
-                        <p>The tool finds the real header row automatically, even when there are title rows above it. Two-row grouped headers (for example "January" spanning "Qty" and "Amount") become "January - Qty" and "January - Amount".</p>
+                        <p>The tool automatically scans the file to identify the actual data headers, even if:
+                        • There are title rows
+                        • Headers span multiple rows
+                        • Cells are merged
+                        Non-data rows like titles or notes are ignored or handled separately during the merge.</p>
                     </div>
                     <div class="faq-item">
                         <h3>4. Will the original data in my Excel files be changed?</h3>
@@ -470,15 +452,7 @@
                     </div>
                     <div class="faq-item">
                         <h3>6. Is this tool suitable for large or professional datasets?</h3>
-                        <p>Yes. The tool is built for real-world business data, including multi-sheet files, varying formats, and uploads up to 100MB.</p>
-                    </div>
-                    <div class="faq-item">
-                        <h3>7. Are leading zeros, dates and blank cells kept?</h3>
-                        <p>Yes. Values are copied exactly as they are in your files: codes such as 00123 keep their leading zeros, dates stay real Excel dates, blank cells stay blank, and headers keep symbols such as ₹ and %.</p>
-                    </div>
-                    <div class="faq-item">
-                        <h3>8. Which file formats are supported?</h3>
-                        <p>Excel workbooks (.xlsx, .xlsm), Excel binary workbooks (.xlsb), Excel 97-2003 (.xls), templates (.xltx, .xltm), Excel 2003 XML (.xml), OpenDocument (.ods) and text files (.csv, .tsv, .txt). You can mix formats in one merge. HTML-based .xls files exported by banks and accounting software also work.</p>
+                        <p>Yes. The tool is built for real-world business data, including multi-sheet files, varying formats, and large datasets. Still, users should always review the merged output before using it for reporting or compliance purposes.</p>
                     </div>
                 </div>
             </div>
@@ -506,7 +480,7 @@
     <footer class="main-footer">
         <div class="footer-content">
             <div class="copyright">
-                © <script>document.write(new Date().getFullYear());</script> Relievv Automation •  Excel Sheet Consolidator • Version 4
+                © <script>document.write(new Date().getFullYear());</script> Relievv Automation •  Excel Sheet Consolidator • Version 3 • professional edition
             </div>
             <div class="footer-links">
                 <a href="https://relievv.in/contact" target="_blank"><i class="fas fa-question-circle"></i> Help</a>
@@ -531,7 +505,7 @@
                     <div class="summary-value" id="modalFileCount">0</div>
                 </div>
                 <div class="summary-item">
-                    <div class="summary-label">Sheets Merged</div>
+                    <div class="summary-label">Tables Detected</div>
                     <div class="summary-value" id="modalSheetCount">0</div>
                 </div>
                 <div class="summary-item">
@@ -553,8 +527,8 @@
             </div>
             
             <div class="disclaimer-box">
-                <h4><i class="fas fa-shield-alt"></i> Data Safety</h4>
-                <p>All sheets are combined into one tab. Your original files are not changed, and the merged file is deleted from our server after one hour.</p>
+                <h4><i class="fas fa-shield-alt"></i> Data Safety & Disclaimer</h4>
+                <p>Your merged file preserves original header structure with merged cells. Please verify the merged data before using for critical reporting.</p>
             </div>
             
             <div style="margin-top: 2rem; display: flex; gap: 1rem; justify-content: center;">
@@ -597,7 +571,6 @@
         }
  
         function ucRender() {
-            if (!document.getElementById('uc-total-sessions')) return;
             document.getElementById('uc-total-sessions').textContent  = ucInt('uc_total_sessions').toLocaleString();
             document.getElementById('uc-total-files').textContent     = ucInt('uc_total_files').toLocaleString();
             document.getElementById('uc-today-sessions').textContent  = ucInt('uc_today_sessions').toLocaleString();
@@ -661,8 +634,8 @@
         /* ─── Confirm download ─── */
         document.getElementById('confirmDownload').addEventListener('click', function () {
             incDownload();
-            var rows  = parseInt(document.getElementById('modalRowCount').innerText.replace(/,/g, ''))  || 0;
-            var files = parseInt(document.getElementById('modalFileCount').innerText.replace(/,/g, '')) || 0;
+            var rows  = parseInt(document.getElementById('modalRowCount').innerText)  || 0;
+            var files = parseInt(document.getElementById('modalFileCount').innerText) || 0;
             gtag('event', 'file_downloaded', { event_category: 'Download', event_label: 'Confirmed Download', value: rows, files_merged: files });
         });
  
@@ -712,8 +685,7 @@
         });
  
         /* ─── Reset counter button ─── */
-        var ucResetBtn = document.getElementById('uc-reset-btn');
-        if (ucResetBtn) ucResetBtn.addEventListener('click', function () {
+        document.getElementById('uc-reset-btn').addEventListener('click', function () {
             if (confirm('Reset all upload counters on this device?')) {
                 ['uc_total_sessions','uc_total_files','uc_today_sessions',
                  'uc_today_files','uc_total_merges','uc_total_downloads','uc_today_date']
