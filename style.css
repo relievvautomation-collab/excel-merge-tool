@@ -1181,3 +1181,24 @@ body {
     }
 }
 
+/* Data preview: every row one line high; long text ends with ... (full text on hover) */
+.preview-table th,
+.preview-table td {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 260px;
+}
+
+/* Sticky Source File / Source Sheet columns keep a fixed width so they line up */
+.preview-table .src-col {
+    width: 150px;
+    min-width: 150px;
+    max-width: 150px;
+}
+
+.preview-table .src-col-wide {
+    width: 200px;
+    min-width: 200px;
+    max-width: 200px;
+}

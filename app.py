@@ -68,6 +68,12 @@ global_stats = {
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
+_VALUE_LIKE_RE = re.compile(r'^-?[\d,]*\.?\d+([eE][-+]?\d+)?$|^\d{4}-\d{2}-\d{2}|^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$')
+
+def _looks_like_value(cell):
+    """True for numbers and dates (data), False for words (likely a header)."""
+    return bool(_VALUE_LIKE_RE.match(str(cell).strip()))
+
 def smart_detect_header(df_raw, sheet_name, filename):
     """
     Smart header detection that analyzes patterns to find the correct header row
@@ -106,6 +112,38 @@ def smart_detect_header(df_raw, sheet_name, filename):
     
     if keyword_matches >= 2:
         return header_candidate, header_row.tolist()
+    
+    # The fullest row has no header words, so it may be the first DATA row
+    # (e.g. a header with some blank cells above fully-filled data rows).
+    # Using it as the header would drop that data row, so look above it.
+    def _keyword_count(row):
+        texts = [str(cell).strip().lower() for cell in row if pd.notna(cell)]
+        return sum(1 for text in texts
+                   if any(keyword in text for keyword in common_header_keywords))
+    
+    # Rule A: a row above with at least 2 header words (closest one wins ties)
+    best_row, best_matches = None, 1
+    for i in range(header_candidate):
+        matches = _keyword_count(df_raw.iloc[i])
+        if matches >= 2 and matches >= best_matches:
+            best_row, best_matches = i, matches
+    if best_row is not None:
+        return best_row, df_raw.iloc[best_row].tolist()
+    
+    # Rule B: the row directly above has text where this row has numbers/dates
+    if header_candidate > 0:
+        above = df_raw.iloc[header_candidate - 1]
+        if above.notna().sum() >= 2:
+            text_over_value = 0
+            value_over_value = 0
+            for top, cell in zip(above.tolist(), header_row.tolist()):
+                if pd.notna(cell) and _looks_like_value(cell) and pd.notna(top):
+                    if _looks_like_value(top):
+                        value_over_value += 1
+                    else:
+                        text_over_value += 1
+            if text_over_value >= 1 and value_over_value == 0:
+                return header_candidate - 1, above.tolist()
     
     if header_candidate + 1 < len(df_raw):
         next_row = df_raw.iloc[header_candidate + 1]
@@ -167,14 +205,17 @@ def read_excel_file_advanced(file_path, filename):
                         else:
                             clean_columns.append(f"Column_{idx+1}")
                 
+                # Names are matched ignoring case when merging, so "Name" and "name"
+                # in one sheet must also be told apart here (else one column is lost)
                 seen = {}
                 for i, col in enumerate(clean_columns):
-                    if col in seen:
-                        count = seen[col] + 1
+                    key = col.strip().lower()
+                    if key in seen:
+                        count = seen[key] + 1
                         clean_columns[i] = f"{col}_{count}"
-                        seen[col] = count
+                        seen[key] = count
                     else:
-                        seen[col] = 0
+                        seen[key] = 0
                 
                 data_start = header_row_idx + 1
                 
@@ -306,14 +347,17 @@ def read_csv_file_advanced(file_path, filename):
         
         # Headers that become identical after cleaning (e.g. "Name!" and "Name")
         # get a suffix, same as for Excel sheets; otherwise the merge fails
+        # Names are matched ignoring case when merging, so "Name" and "name"
+        # in one sheet must also be told apart here (else one column is lost)
         seen = {}
         for i, col in enumerate(clean_columns):
-            if col in seen:
-                count = seen[col] + 1
+            key = col.strip().lower()
+            if key in seen:
+                count = seen[key] + 1
                 clean_columns[i] = f"{col}_{count}"
-                seen[col] = count
+                seen[key] = count
             else:
-                seen[col] = 0
+                seen[key] = 0
         
         df.columns = clean_columns
         df.insert(0, 'Source_Sheet', 'CSV_Sheet')

@@ -52,6 +52,15 @@ const currentDate = document.getElementById('currentDate');
 // ✅ Use your new custom domain
 const API_BASE_URL = 'https://excel-sheet-consolidator.relievv.in';
 
+// Escape text for use inside an HTML attribute (hover titles in the preview)
+function escapeAttr(text) {
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
 // Initialize
 function init() {
     loadUserData();
@@ -435,14 +444,14 @@ function updatePreview(viewType, sheetKey = null) {
         
         // Special styling for source columns
         if (header === 'Source_File' || header === 'Source_Sheet') {
-            headerRow += '<th style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: bold; min-width: 150px; border-right: 1px solid white; position: sticky; left: ' + (index * 150) + 'px; z-index: 11; padding: 0.9rem; border-bottom: 2px solid white;">' +
+            headerRow += '<th class="src-col" title="' + escapeAttr(headerText) + '" style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: bold; min-width: 150px; border-right: 1px solid white; position: sticky; left: ' + (index * 150) + 'px; z-index: 11; padding: 0.9rem; border-bottom: 2px solid white;">' +
                 '<div style="display: flex; align-items: center; gap: 0.5rem;">' +
                 '<i class="fas fa-database"></i>' +
                 '<span>' + headerText + '</span>' +
                 '</div>' +
                 '</th>';
         } else {
-            headerRow += '<th style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: 600; min-width: 120px; border-right: 1px solid rgba(255,255,255,0.2); padding: 0.9rem; border-bottom: 2px solid rgba(255,255,255,0.2);">' +
+            headerRow += '<th title="' + escapeAttr(headerText) + '" style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: 600; min-width: 120px; border-right: 1px solid rgba(255,255,255,0.2); padding: 0.9rem; border-bottom: 2px solid rgba(255,255,255,0.2);">' +
                 headerText +
                 '</th>';
         }
@@ -462,6 +471,8 @@ function updatePreview(viewType, sheetKey = null) {
         
         headers.forEach((header, colIndex) => {
             let value = row[colIndex] !== undefined ? row[colIndex] : '';
+            // Full text shown on hover (cells are kept to one line)
+            const cellTitle = (value === null || value === undefined) ? '' : escapeAttr(value);
             
             // Format numbers with commas
             if (typeof value === 'number' && !isNaN(value)) {
@@ -484,13 +495,13 @@ function updatePreview(viewType, sheetKey = null) {
             
             // Special styling for source columns (sticky)
             if (header === 'Source_File' || header === 'Source_Sheet') {
-                rowHTML += '<td style="font-weight: 600; background-color: #f0f5ff; color: #1E3C72; border-right: 2px solid #d0ddff; position: sticky; left: ' + (colIndex * 150) + 'px; z-index: 10; padding: 0.8rem; font-family: \'Segoe UI\', sans-serif;">' +
+                rowHTML += '<td class="src-col" title="' + cellTitle + '" style="font-weight: 600; background-color: #f0f5ff; color: #1E3C72; border-right: 2px solid #d0ddff; position: sticky; left: ' + (colIndex * 150) + 'px; z-index: 10; padding: 0.55rem 0.8rem; font-family: \'Segoe UI\', sans-serif;">' +
                     value +
                     '</td>';
             } else {
                 // Alternating row colors
                 const bgColor = rowIndex % 2 === 0 ? '#FFFFFF' : '#F8F9FA';
-                rowHTML += '<td style="background-color: ' + bgColor + '; border-right: 1px solid #F1F3F5; padding: 0.8rem;">' +
+                rowHTML += '<td title="' + cellTitle + '" style="background-color: ' + bgColor + '; border-right: 1px solid #F1F3F5; padding: 0.55rem 0.8rem;">' +
                     value +
                     '</td>';
             }
@@ -535,7 +546,7 @@ function showSourceColumnsOnly() {
     tableHeader.innerHTML = '';
     let headerRow = '<tr>';
     sourceHeaders.forEach((header, index) => {
-        headerRow += '<th style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: bold; min-width: 200px; border-right: 1px solid white; position: sticky; left: ' + (index * 200) + 'px; z-index: 11; padding: 0.9rem;">' +
+        headerRow += '<th class="src-col-wide" style="background: linear-gradient(135deg, #1E3C72 0%, #2A5298 100%); color: white; font-weight: bold; min-width: 200px; border-right: 1px solid white; position: sticky; left: ' + (index * 200) + 'px; z-index: 11; padding: 0.9rem;">' +
             '<div style="display: flex; align-items: center; gap: 0.5rem;">' +
             '<i class="fas fa-database"></i>' +
             '<span>' + header + '</span>' +
@@ -551,7 +562,7 @@ function showSourceColumnsOnly() {
         let rowHTML = '<tr>';
         sourceIndices.forEach((colIndex, idx) => {
             let value = row[colIndex] !== undefined ? row[colIndex] : '';
-            rowHTML += '<td style="font-weight: 600; background-color: ' + (rowIndex % 2 === 0 ? '#FFFFFF' : '#F8F9FA') + '; color: #1E3C72; border-right: 2px solid #d0ddff; position: sticky; left: ' + (idx * 200) + 'px; z-index: 10; padding: 0.8rem; font-family: \'Segoe UI\', sans-serif;">' +
+            rowHTML += '<td class="src-col-wide" title="' + escapeAttr(value) + '" style="font-weight: 600; background-color: ' + (rowIndex % 2 === 0 ? '#FFFFFF' : '#F8F9FA') + '; color: #1E3C72; border-right: 2px solid #d0ddff; position: sticky; left: ' + (idx * 200) + 'px; z-index: 10; padding: 0.55rem 0.8rem; font-family: \'Segoe UI\', sans-serif;">' +
                 (value || '<span style="color: #ccc;">-</span>') +
                 '</td>';
         });
