@@ -10,6 +10,8 @@ from openpyxl.utils import get_column_letter
 from openpyxl.styles import Alignment, Border, Side, Font, PatternFill
 import traceback
 import re
+import math
+from copy import copy
 from collections import OrderedDict
 import warnings
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
@@ -137,7 +139,9 @@ def read_excel_file_advanced(file_path, filename):
         
         for sheet_name in sheet_names:
             try:
-                df_raw = pd.read_excel(file_path, sheet_name=sheet_name, header=None, dtype=str)
+                # Parse from the already-open workbook instead of re-opening the
+                # whole file for every sheet (same result, much faster)
+                df_raw = excel_file.parse(sheet_name, header=None, dtype=str)
                 
                 if df_raw.empty:
                     continue
@@ -190,22 +194,9 @@ def read_excel_file_advanced(file_path, filename):
                     data_df.insert(0, 'Source_Sheet', sheet_name)
                     data_df.insert(0, 'Source_File', filename)
                     
+                    # Merged-cell info is not used in the output; skipping the extra
+                    # per-sheet workbook load (it always produced an empty list)
                     merged_cells = []
-                    try:
-                        wb = load_workbook(file_path, data_only=True, read_only=True)
-                        ws = wb[sheet_name]
-                        
-                        for merged_range in ws.merged_cells.ranges:
-                            merged_cells.append({
-                                'min_row': merged_range.min_row,
-                                'max_row': merged_range.max_row,
-                                'min_col': merged_range.min_col,
-                                'max_col': merged_range.max_col,
-                                'value': ws.cell(row=merged_range.min_row, column=merged_range.min_col).value
-                            })
-                        wb.close()
-                    except:
-                        pass
                     
                     sheet_data = {
                         'sheet_name': sheet_name,
@@ -228,6 +219,10 @@ def read_excel_file_advanced(file_path, filename):
                 print(f"Error processing sheet {sheet_name}: {str(e)[:100]}")
                 continue
         
+        try:
+            excel_file.close()
+        except Exception:
+            pass
         return all_sheets_data
         
     except Exception as e:
@@ -308,6 +303,17 @@ def read_csv_file_advanced(file_path, filename):
                     clean_columns.append(cleaned)
                 else:
                     clean_columns.append(f"Column_{len(clean_columns)+1}")
+        
+        # Headers that become identical after cleaning (e.g. "Name!" and "Name")
+        # get a suffix, same as for Excel sheets; otherwise the merge fails
+        seen = {}
+        for i, col in enumerate(clean_columns):
+            if col in seen:
+                count = seen[col] + 1
+                clean_columns[i] = f"{col}_{count}"
+                seen[col] = count
+            else:
+                seen[col] = 0
         
         df.columns = clean_columns
         df.insert(0, 'Source_Sheet', 'CSV_Sheet')
@@ -393,7 +399,116 @@ def intelligent_column_matching(all_sheets_data):
     
     return unified_columns
 
+_NUMERIC_TEXT_RE = re.compile(r'^-?\d+\.?\d*$')
+
+def _convert_cell_value(value):
+    """Same per-cell rule as the original row-by-row merge:
+    numeric-looking text becomes int/float, everything else is kept as-is."""
+    try:
+        if isinstance(value, str) and value.strip():
+            if _NUMERIC_TEXT_RE.match(value.strip()):
+                if '.' in value:
+                    return float(value)
+                else:
+                    return int(value)
+            return value
+        return value
+    except:
+        return value
+
 def merge_dataframes_intelligently(all_dfs, unified_columns):
+    """Merge dataframes using the unified column order.
+
+    Produces exactly the same result as the original row-by-row version
+    (kept below as merge_dataframes_intelligently_legacy) but works column
+    by column, which is many times faster on large files.
+    """
+    if not all_dfs:
+        return pd.DataFrame()
+    
+    # The original version raised an error (and fell back to a plain concat)
+    # when a sheet had two columns with the same name; keep that behaviour.
+    for df in all_dfs:
+        if len(df) > 0 and df.columns.duplicated().any():
+            raise ValueError("Duplicate column names in a sheet")
+    
+    merged_columns = {col: [] for col in unified_columns}
+    
+    for df in all_dfs:
+        if len(df) == 0:
+            continue
+        
+        column_map = {}
+        for unified_col in unified_columns:
+            unified_clean = str(unified_col).strip().lower()
+            for df_col in df.columns:
+                df_col_clean = str(df_col).strip().lower()
+                if df_col_clean == unified_clean:
+                    column_map[unified_col] = df_col
+                    break
+            if unified_col not in column_map:
+                column_map[unified_col] = None
+        
+        # Same values the original got from df.iterrows()
+        row_values = df.values
+        col_positions = {col: i for i, col in enumerate(df.columns)}
+        n_rows = len(df)
+        
+        for unified_col in unified_columns:
+            df_col = column_map[unified_col]
+            target = merged_columns[unified_col]
+            
+            if df_col is not None and df_col in df.columns:
+                na_fill = 0 if df[df_col].dtype in ['int64', 'float64'] else ''
+                column_values = row_values[:, col_positions[df_col]]
+                for value in column_values:
+                    if pd.isna(value):
+                        target.append(na_fill)
+                    else:
+                        target.append(_convert_cell_value(value))
+            else:
+                if unified_col.lower() in ['source_file', 'source_sheet']:
+                    fill = ''
+                else:
+                    fill = ''
+                    for other_df in all_dfs:
+                        if unified_col in other_df.columns:
+                            if other_df[unified_col].dtype in ['int64', 'float64']:
+                                fill = 0
+                                break
+                target.extend([fill] * n_rows)
+    
+    consolidated_df = pd.DataFrame(merged_columns, columns=unified_columns)
+    
+    for col in consolidated_df.columns:
+        if col not in ['Source_File', 'Source_Sheet']:
+            series = consolidated_df[col]
+            if series.dtype in ['int64', 'float64']:
+                values_numeric = series.notna()
+                total_count = int(values_numeric.sum())
+                numeric_count = total_count
+            else:
+                numeric_count = 0
+                total_count = 0
+                match = _NUMERIC_TEXT_RE.match
+                for val in series:
+                    if pd.notna(val):
+                        total_count += 1
+                        if isinstance(val, (int, float, np.integer, np.floating)):
+                            numeric_count += 1
+                        elif isinstance(val, str) and match(val.strip()):
+                            numeric_count += 1
+            
+            if total_count > 0 and (numeric_count / total_count) > 0.5:
+                try:
+                    consolidated_df[col] = pd.to_numeric(consolidated_df[col], errors='coerce')
+                    consolidated_df[col] = consolidated_df[col].fillna(0)
+                except:
+                    pass
+    
+    return consolidated_df
+
+def merge_dataframes_intelligently_legacy(all_dfs, unified_columns):
     """Merge dataframes intelligently using the unified column order"""
     if not all_dfs:
         return pd.DataFrame()
@@ -528,7 +643,222 @@ def merge_all_data(all_sheets_data):
     
     return consolidated_df, all_header_data, all_merged_cells, sheet_info
 
+class _UseOpenpyxlCellWriter(Exception):
+    """Raised by the direct row writer for a value it does not handle;
+    the file is then written with openpyxl's own cell writer instead."""
+
+
+# Use openpyxl's own rules so the output matches what it would write
+from openpyxl.cell.cell import ERROR_CODES as _OPENPYXL_ERROR_CODES
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE as _ILLEGAL_XML_CHARS_RE
+
+
+def _xml_text(text):
+    if '&' in text:
+        text = text.replace('&', '&amp;')
+    if '<' in text:
+        text = text.replace('<', '&lt;')
+    if '>' in text:
+        text = text.replace('>', '&gt;')
+    return text
+
+
+def _iter_data_rows_xml(row_values, col_letters, style_float, style_int, style_text):
+    """Yield <row> XML for the data rows, cell for cell the same markup
+    openpyxl 3.1 writes (inline strings, %.16g numbers, '=' formulas,
+    error codes, xml:space for padded text). Anything else raises
+    _UseOpenpyxlCellWriter so openpyxl writes the file itself."""
+    s_float = f'" s="{style_float}"'
+    s_int = f'" s="{style_int}"'
+    s_text = f'" s="{style_text}"'
+    illegal = _ILLEGAL_XML_CHARS_RE.search
+    isfinite = math.isfinite
+    np_number = (np.integer, np.floating)
+    
+    for row_number, row in enumerate(row_values, start=2):
+        r = str(row_number)
+        parts = ['<row r="', r, '">']
+        append = parts.append
+        for letter, value in zip(col_letters, row):
+            t = type(value)
+            if t is str:
+                text = value[:32767]
+                if illegal(text):
+                    # Control characters (e.g. from copy-paste) are not allowed in
+                    # Excel files; drop them instead of failing the whole merge
+                    text = _ILLEGAL_XML_CHARS_RE.sub('', text)
+                if text == '':
+                    append('<c r="' + letter + r + s_text + ' t="inlineStr"/>')
+                elif len(text) > 1 and text.startswith('='):
+                    append('<c r="' + letter + r + s_text + '><f>' + _xml_text(text[1:]) + '</f><v/></c>')
+                elif text in _OPENPYXL_ERROR_CODES:
+                    append('<c r="' + letter + r + s_text + ' t="e"><v>' + _xml_text(text) + '</v></c>')
+                else:
+                    stripped = text.strip()
+                    if stripped and stripped != text:
+                        append('<c r="' + letter + r + s_text + ' t="inlineStr"><is><t xml:space="preserve">' + _xml_text(text) + '</t></is></c>')
+                    else:
+                        append('<c r="' + letter + r + s_text + ' t="inlineStr"><is><t>' + _xml_text(text) + '</t></is></c>')
+            elif t is float or t is int or (t is not bool and isinstance(value, np_number)):
+                if isinstance(value, (float, np.floating)) and not isfinite(value):
+                    raise _UseOpenpyxlCellWriter('nan/inf')
+                style = s_float if isinstance(value, float) else s_int
+                append('<c r="' + letter + r + style + ' t="n"><v>' + ("%.16g" % value) + '</v></c>')
+            elif value is None:
+                append('<c r="' + letter + r + s_text + ' t="n"/>')
+            else:
+                raise _UseOpenpyxlCellWriter(f'value type {t.__name__}')
+        append('</row>')
+        yield ''.join(parts)
+
+
 def create_output_excel(df, output_path, header_data_list, merged_cells_list):
+    """Create final Excel file with proper formatting.
+
+    Same values, formats, colours, borders, column widths and frozen header
+    as the original (kept below as create_output_excel_legacy), but far
+    faster and using much less memory on big files. Tries the direct row
+    writer first, then openpyxl's write-only writer, then the original.
+    """
+    if df.empty or df.columns.duplicated().any():
+        return create_output_excel_legacy(df, output_path, header_data_list, merged_cells_list)
+    try:
+        return _create_output_excel_streaming(df, output_path, direct_rows=True)
+    except _UseOpenpyxlCellWriter as e:
+        print(f"Using openpyxl cell writer: {e}")
+    except Exception as e:
+        print(f"Error creating output Excel (direct writer): {str(e)[:200]}")
+        traceback.print_exc()
+    try:
+        return _create_output_excel_streaming(df, output_path, direct_rows=False)
+    except Exception as e:
+        print(f"Error creating output Excel (write-only writer): {str(e)[:200]}")
+        traceback.print_exc()
+    return create_output_excel_legacy(df, output_path, header_data_list, merged_cells_list)
+
+
+def _create_output_excel_streaming(df, output_path, direct_rows):
+    from openpyxl.cell import WriteOnlyCell
+    
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet("Merged_Data")
+    
+    columns = list(df.columns)
+    row_values = df.values  # same values the original got from df.iterrows()
+    
+    # Column widths: same rule as before (header + first 499 data rows)
+    for col_idx, col_name in enumerate(columns):
+        max_length = len(str(col_name)) if col_name is not None else 0
+        for value in row_values[:499, col_idx]:
+            if value is not None:
+                cell_length = len(str(value))
+                if cell_length > max_length:
+                    max_length = cell_length
+        ws.column_dimensions[get_column_letter(col_idx + 1)].width = min(max_length + 2, 50)
+    
+    ws.freeze_panes = 'A2'
+    
+    header_font = Font(bold=True, color="FFFFFF", size=11)
+    header_fill = PatternFill(start_color="1E3C72", end_color="1E3C72", fill_type="solid")
+    header_alignment = Alignment(horizontal="center", vertical="center")
+    header_border = Border(
+        left=Side(style='thin', color="000000"),
+        right=Side(style='thin', color="000000"),
+        top=Side(style='thin', color="000000"),
+        bottom=Side(style='thin', color="000000")
+    )
+    data_border = Border(
+        left=Side(style='thin', color="E0E0E0"),
+        right=Side(style='thin', color="E0E0E0"),
+        top=Side(style='thin', color="E0E0E0"),
+        bottom=Side(style='thin', color="E0E0E0")
+    )
+    right_alignment = Alignment(horizontal="right", vertical="center")
+    left_alignment = Alignment(horizontal="left", vertical="center")
+    
+    header_cells = []
+    for col_name in columns:
+        cell = WriteOnlyCell(ws, value=col_name)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_alignment
+        cell.border = header_border
+        header_cells.append(cell)
+    ws.append(header_cells)
+    
+    # Pre-built style templates: copying style ids is much cheaper than
+    # assigning style objects to every cell
+    def _template(alignment, number_format=None):
+        c = WriteOnlyCell(ws)
+        c.border = data_border
+        c.alignment = alignment
+        if number_format:
+            c.number_format = number_format
+        return c._style
+    style_float = _template(right_alignment, '#,##0.00')
+    style_int = _template(right_alignment, '#,##0')
+    style_text = _template(left_alignment)
+    
+    if direct_rows:
+        import zipfile
+        style_ids = [wb._cell_styles.add(st) for st in (style_float, style_int, style_text)]
+        col_letters = [get_column_letter(i + 1) for i in range(len(columns))]
+        rows_xml = _iter_data_rows_xml(row_values, col_letters, *style_ids)
+        first_rows = [next(rows_xml, None)]  # fail fast on unusual values
+        
+        tmp_path = output_path + '.part'
+        wb.save(tmp_path)
+        try:
+            sheet_name = 'xl/worksheets/sheet1.xml'
+            big = len(row_values) * len(columns) > 15_000_000
+            with zipfile.ZipFile(tmp_path) as src, \
+                    zipfile.ZipFile(output_path, 'w', zipfile.ZIP_DEFLATED) as dst:
+                for item in src.infolist():
+                    if item.filename != sheet_name:
+                        dst.writestr(item, src.read(item.filename))
+                        continue
+                    sheet_xml = src.read(sheet_name).decode('utf-8')
+                    head, tail = sheet_xml.split('</sheetData>', 1)
+                    info = zipfile.ZipInfo(sheet_name, date_time=item.date_time)
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    with dst.open(info, 'w', force_zip64=big) as out:
+                        out.write(head.encode('utf-8'))
+                        chunk = [x for x in first_rows if x is not None]
+                        for row_xml in rows_xml:
+                            chunk.append(row_xml)
+                            if len(chunk) >= 2000:
+                                out.write(''.join(chunk).encode('utf-8'))
+                                chunk = []
+                        if chunk:
+                            out.write(''.join(chunk).encode('utf-8'))
+                        out.write(('</sheetData>' + tail).encode('utf-8'))
+        finally:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        return True
+    
+    number_types = (int, float, np.integer, np.floating)
+    for row in row_values:
+        out_row = []
+        for value in row:
+            cell = WriteOnlyCell(ws, value=value)
+            if isinstance(value, number_types):
+                if isinstance(value, float):
+                    cell._style = style_float
+                else:
+                    cell._style = style_int
+            else:
+                cell._style = style_text
+            out_row.append(cell)
+        ws.append(out_row)
+    
+    wb.save(output_path)
+    return True
+
+
+def create_output_excel_legacy(df, output_path, header_data_list, merged_cells_list):
     """Create final Excel file with proper formatting"""
     try:
         wb = Workbook()

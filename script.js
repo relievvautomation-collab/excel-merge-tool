@@ -452,7 +452,7 @@ function updatePreview(viewType, sheetKey = null) {
     tableHeader.innerHTML = headerRow;
     
     // Update table body with data
-    previewBody.innerHTML = '';
+    let bodyHTML = '';
     
     // Show only first 50 rows for performance
     const rowsToShow = rowsToDisplay.slice(0, 50);
@@ -497,12 +497,12 @@ function updatePreview(viewType, sheetKey = null) {
         });
         
         rowHTML += '</tr>';
-        previewBody.innerHTML += rowHTML;
+        bodyHTML += rowHTML;
     });
     
     // Add info row if showing limited data
     if (totalRowsInView > 50) {
-        previewBody.innerHTML +=
+        bodyHTML +=
             '<tr>' +
             '<td colspan="' + headers.length + '" style="text-align: center; padding: 1.2rem; background: #e7f4ff; color: #1E3C72; font-weight: 600;">' +
             '<div style="display: flex; align-items: center; justify-content: center; gap: 0.8rem;">' +
@@ -512,6 +512,7 @@ function updatePreview(viewType, sheetKey = null) {
             '</td>' +
             '</tr>';
     }
+    previewBody.innerHTML = bodyHTML;
     
     previewInfo.textContent = displayInfo;
     previewCount.textContent = 'Showing ' + Math.min(50, totalRowsInView) + ' of ' + totalRowsInView + ' total rows';
@@ -545,7 +546,7 @@ function showSourceColumnsOnly() {
     tableHeader.innerHTML = headerRow;
     
     // Update rows
-    previewBody.innerHTML = '';
+    let bodyHTML = '';
     rows.forEach((row, rowIndex) => {
         let rowHTML = '<tr>';
         sourceIndices.forEach((colIndex, idx) => {
@@ -555,12 +556,12 @@ function showSourceColumnsOnly() {
                 '</td>';
         });
         rowHTML += '</tr>';
-        previewBody.innerHTML += rowHTML;
+        bodyHTML += rowHTML;
     });
     
     // Add info row if showing limited data
     if (totalRows > 50) {
-        previewBody.innerHTML +=
+        bodyHTML +=
             '<tr>' +
             '<td colspan="' + sourceHeaders.length + '" style="text-align: center; padding: 1.2rem; background: #e7f4ff; color: #1E3C72; font-weight: 600;">' +
             '<div style="display: flex; align-items: center; justify-content: center; gap: 0.8rem;">' +
@@ -570,6 +571,7 @@ function showSourceColumnsOnly() {
             '</td>' +
             '</tr>';
     }
+    previewBody.innerHTML = bodyHTML;
     
     previewInfo.textContent = 'Source columns only view';
     previewCount.textContent = 'Showing ' + Math.min(50, rows.length) + ' of ' + totalRows + ' total rows';

@@ -169,7 +169,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="bootstrp.min.css">
     <link rel="stylesheet" href="style.css">
-    <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
 
     <style>
         .container{max-width: 1500px;}
@@ -570,14 +569,17 @@
             ucSet('uc_today_files', 0);
         }
  
+        // Counter boxes are optional: skip any that are not on the page
+        // (a missing box used to stop this whole script, including GA4 events)
+        function ucText(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
         function ucRender() {
-            document.getElementById('uc-total-sessions').textContent  = ucInt('uc_total_sessions').toLocaleString();
-            document.getElementById('uc-total-files').textContent     = ucInt('uc_total_files').toLocaleString();
-            document.getElementById('uc-today-sessions').textContent  = ucInt('uc_today_sessions').toLocaleString();
-            document.getElementById('uc-today-files').textContent     = ucInt('uc_today_files').toLocaleString();
-            document.getElementById('uc-total-merges').textContent    = ucInt('uc_total_merges').toLocaleString();
-            document.getElementById('uc-total-downloads').textContent = ucInt('uc_total_downloads').toLocaleString();
-            document.getElementById('uc-today-date').textContent      = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+            ucText('uc-total-sessions',  ucInt('uc_total_sessions').toLocaleString());
+            ucText('uc-total-files',     ucInt('uc_total_files').toLocaleString());
+            ucText('uc-today-sessions',  ucInt('uc_today_sessions').toLocaleString());
+            ucText('uc-today-files',     ucInt('uc_today_files').toLocaleString());
+            ucText('uc-total-merges',    ucInt('uc_total_merges').toLocaleString());
+            ucText('uc-total-downloads', ucInt('uc_total_downloads').toLocaleString());
+            ucText('uc-today-date',      new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }));
         }
         ucRender();
  
@@ -685,7 +687,8 @@
         });
  
         /* ─── Reset counter button ─── */
-        document.getElementById('uc-reset-btn').addEventListener('click', function () {
+        var ucResetBtn = document.getElementById('uc-reset-btn');
+        if (ucResetBtn) ucResetBtn.addEventListener('click', function () {
             if (confirm('Reset all upload counters on this device?')) {
                 ['uc_total_sessions','uc_total_files','uc_today_sessions',
                  'uc_today_files','uc_total_merges','uc_total_downloads','uc_today_date']
